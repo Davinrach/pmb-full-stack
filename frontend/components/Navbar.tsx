@@ -146,7 +146,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
             }}
             className="flex items-center py-1 group"
           >
-            <div className="flex items-center flex-shrink-0 transition-transform duration-200 group-hover:scale-[1.02]">
+            <div className="flex items-center flex-shrink-0 max-w-[200px] sm:max-w-none transition-transform duration-200 group-hover:scale-[1.02]">
               <Image
                 src="/logo.png"
                 alt="Portal Penerimaan Mahasiswa Baru STAI Cendekia Insani Situbondo"
@@ -160,7 +160,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
           </Link>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-700">
+          <nav className="hidden lg:flex items-center gap-6 xl:gap-8 text-sm font-semibold text-slate-700">
             <Link
               href="/"
               onClick={(e) => {
@@ -271,7 +271,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
           </nav>
 
           {/* Right Action Buttons */}
-          <div className="hidden sm:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-3">
             {/* Language Switcher */}
             <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200/80 text-xs font-bold">
               <button
@@ -390,7 +390,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
           {/* Mobile Hamburger Button */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 text-slate-700 rounded-lg hover:bg-slate-100"
+            className="lg:hidden p-2 text-slate-700 rounded-lg hover:bg-slate-100"
             aria-label={t.navbar.bukaMenu}
           >
             <Menu className="w-6 h-6" />
@@ -399,7 +399,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
 
         {/* Mobile Dropdown Menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-white border-b border-slate-200 px-4 py-4 space-y-3">
+          <div className="lg:hidden bg-white border-b border-slate-200 px-4 py-4 space-y-3 shadow-lg">
             <Link
               href="/"
               onClick={() => {
