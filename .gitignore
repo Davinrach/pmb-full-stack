@@ -17,12 +17,15 @@ dist/
 *.dylib
 
 # Backend & Uploads
-uploads/
-backend/uploads/
+/uploads/
+/backend/uploads/*
+!/backend/uploads/.gitkeep
 backend/bin/
 
 # Logs & Temporary files
 *.log
+coverage.*
+*.out
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -33,3 +36,13 @@ yarn-error.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Playwright Test Artifacts
+playwright-report/
+**/playwright-report/
+test-results/
+frontend/test-results/**/*.zip
+frontend/test-results/**/trace/
+frontend/test-results/**/error-context.md
+frontend/test-results/**/test-failed-*.png
+!frontend/test-results/evidence-*.png
