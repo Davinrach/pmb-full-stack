@@ -89,7 +89,7 @@ export default function CetakKartuPage() {
       )}
 
       {/* Action Bar (Hidden on Print) */}
-      <div className="max-w-3xl w-full flex items-center justify-between mb-6 print:hidden">
+      <div className="max-w-3xl w-full flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-6 print:hidden">
         <Link
           href="/dashboard"
           className="p-2.5 bg-white hover:bg-slate-50 rounded-xl text-slate-700 transition flex items-center gap-1.5 text-xs font-bold border border-slate-200 shadow-2xs"
@@ -117,7 +117,7 @@ export default function CetakKartuPage() {
       </div>
 
       {/* Printable Sheet (A4 Format) */}
-      <div className="max-w-3xl w-full bg-white rounded-2xl print:rounded-none border border-slate-300 print:border-none p-8 sm:p-12 shadow-lg print:shadow-none space-y-6 print:p-6 print:space-y-4 print:break-inside-avoid print:max-w-full">
+      <div className="max-w-3xl w-full bg-white rounded-2xl print:rounded-none border border-slate-300 print:border-none p-4 sm:p-8 md:p-12 shadow-lg print:shadow-none space-y-6 print:p-6 print:space-y-4 print:break-inside-avoid print:max-w-full">
         {/* Banner Dokumen Draft jika belum lolos verifikasi */}
         {!isEligibleToPrint && (
           <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-center text-xs font-bold text-rose-700">
@@ -127,7 +127,7 @@ export default function CetakKartuPage() {
 
         {/* Kop Surat Resmi */}
         <div className="flex items-center gap-5 border-b-2 border-slate-900 pb-5">
-          <div className="relative w-20 h-20 flex-shrink-0">
+          <div className="relative w-14 h-14 sm:w-20 sm:h-20 flex-shrink-0">
             <Image
               src="/logo-staici.png"
               alt="Logo STAICI"
@@ -163,8 +163,8 @@ export default function CetakKartuPage() {
 
         {/* Data Calon Mahasiswa */}
         <div className="space-y-4 text-xs sm:text-sm">
-          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-3 gap-3">
-            <div className="col-span-2 space-y-2">
+          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col-reverse sm:grid sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2 space-y-2">
               <div className="grid grid-cols-3 gap-2">
                 <span className="text-slate-500 font-medium">Nama Lengkap</span>
                 <span className="col-span-2 font-bold text-slate-900">: {user?.nama_lengkap}</span>

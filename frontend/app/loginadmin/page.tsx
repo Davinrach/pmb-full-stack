@@ -116,7 +116,7 @@ export default function LoginAdminPage() {
         <div className="max-w-4xl w-full bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden grid grid-cols-1 md:grid-cols-12">
           
           {/* Left Hero / Brand Column (5 cols) */}
-          <div className="md:col-span-5 bg-[#0d3830] text-white p-8 flex flex-col justify-between relative overflow-hidden">
+          <div className="hidden md:flex md:col-span-5 bg-[#0d3830] text-white p-8 flex-col justify-between relative overflow-hidden">
             <div className="absolute inset-0 opacity-10 bg-[url('/banner.png')] bg-cover bg-center" />
             <div className="relative z-10 space-y-6">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-emerald-200 text-xs font-semibold border border-white/15">

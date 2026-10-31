@@ -318,7 +318,7 @@ export default function HomePage() {
         <section id="keunggulan" className="space-y-6 scroll-mt-28">
           <div className="border-b border-slate-200/80 pb-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight font-serif">
+              <h2 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 tracking-tight font-serif">
                 STAI Cendekia Insani Situbondo
               </h2>
             </div>
@@ -330,7 +330,7 @@ export default function HomePage() {
           </div>
 
           {/* Grid Keunggulan 4 Kolom Responsif */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
             {(lang === "eng"
               ? [
                   {
