@@ -26,12 +26,23 @@ var DB *gorm.DB
 func InitDB(cfg *config.Config) (*gorm.DB, error) {
 	// DSN format: user:pass@tcp(host:port)/dbname?charset=utf8mb4&parseTime=True&loc=Local
 	var dsn string
-	if cfg.DBPassword == "" {
-		dsn = fmt.Sprintf("%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local",
-			cfg.DBUser, cfg.DBHost, cfg.DBPort, cfg.DBName)
+	if cfg.DatabaseURL != "" {
+		dsn = cfg.DatabaseURL
 	} else {
-		dsn = fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local",
-			cfg.DBUser, cfg.DBPassword, cfg.DBHost, cfg.DBPort, cfg.DBName)
+		params := "charset=utf8mb4&parseTime=True&loc=Local"
+		if cfg.DBParams != "" {
+			params += "&" + strings.TrimPrefix(cfg.DBParams, "&")
+		} else if cfg.DBPort == "4000" || strings.Contains(cfg.DBHost, "tidbcloud.com") {
+			params += "&tls=true"
+		}
+
+		if cfg.DBPassword == "" {
+			dsn = fmt.Sprintf("%s@tcp(%s:%s)/%s?%s",
+				cfg.DBUser, cfg.DBHost, cfg.DBPort, cfg.DBName, params)
+		} else {
+			dsn = fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?%s",
+				cfg.DBUser, cfg.DBPassword, cfg.DBHost, cfg.DBPort, cfg.DBName, params)
+		}
 	}
 
 	gormConfig := &gorm.Config{
