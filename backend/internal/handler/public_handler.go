@@ -138,4 +138,91 @@ func (h *PublicHandler) GetSettings(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Pengaturan sistem publik", settings)
 }
 
+// VerifyDokumen verifies document authenticity by nomor_pendaftaran without exposing sensitive PII
+func (h *PublicHandler) VerifyDokumen(c *gin.Context) {
+	no := strings.TrimSpace(c.Query("no"))
+	if no == "" {
+		response.BadRequest(c, "Nomor pendaftaran wajib disertakan", "Parameter 'no' kosong")
+		return
+	}
+
+	var pendaftar model.Pendaftar
+	err := database.DB.
+		Preload("User").
+		Preload("ProgramStudi").
+		Preload("Gelombang").
+		Where("LOWER(nomor_pendaftaran) = ?", strings.ToLower(no)).
+		First(&pendaftar).Error
+	if err != nil {
+		response.NotFound(c, "Dokumen tidak ditemukan. Nomor registrasi tidak terdaftar di sistem PMB STAICI.")
+		return
+	}
+
+	effectiveStatus := pendaftar.StatusPendaftaran
+	if effectiveStatus == model.StatusDaftarUlang {
+		effectiveStatus = model.StatusLolosSeleksi
+	}
+
+	statusLabel := "Dalam Proses Pendaftaran"
+	switch effectiveStatus {
+	case model.StatusBerkasDiverifikasi:
+		statusLabel = "Berkas Terverifikasi Sah"
+	case model.StatusMengikutiUjian:
+		statusLabel = "Tahap Ujian / Wawancara"
+	case model.StatusLolosSeleksi:
+		statusLabel = "Lolos Seleksi (Diterima)"
+	case model.StatusTidakLolos:
+		statusLabel = "Tidak Lolos Seleksi"
+	case model.StatusMenungguVerifikasi:
+		statusLabel = "Menunggu Verifikasi Panitia"
+	case model.StatusMenungguPembayaran:
+		statusLabel = "Menunggu Pembayaran"
+	case model.StatusBelumLengkap, model.StatusDitolak:
+		statusLabel = "Belum Lengkap / Perlu Perbaikan"
+	}
+
+	kartuSah := effectiveStatus == model.StatusBerkasDiverifikasi ||
+		effectiveStatus == model.StatusMengikutiUjian ||
+		effectiveStatus == model.StatusLolosSeleksi
+	kelulusanSah := effectiveStatus == model.StatusLolosSeleksi
+
+	prodiNama := "-"
+	jenjang := "S1"
+	if pendaftar.ProgramStudi != nil {
+		prodiNama = pendaftar.ProgramStudi.Nama
+		if pendaftar.ProgramStudi.Jenjang != "" {
+			jenjang = pendaftar.ProgramStudi.Jenjang
+		}
+	}
+
+	gelombangNama := "-"
+	tahunAkademik := "2026/2027"
+	if pendaftar.Gelombang != nil {
+		gelombangNama = pendaftar.Gelombang.Nama
+		if pendaftar.Gelombang.TahunAkademik != "" {
+			tahunAkademik = pendaftar.Gelombang.TahunAkademik
+		}
+	}
+
+	regNo := no
+	if pendaftar.NomorPendaftaran != nil && *pendaftar.NomorPendaftaran != "" {
+		regNo = *pendaftar.NomorPendaftaran
+	}
+
+	response.Success(c, http.StatusOK, "Data verifikasi dokumen PMB ditemukan", gin.H{
+		"nomor_pendaftaran":  regNo,
+		"nama_lengkap":       pendaftar.User.NamaLengkap,
+		"program_studi":      prodiNama,
+		"jenjang":            jenjang,
+		"jalur_pendaftaran":  pendaftar.JalurPendaftaran,
+		"gelombang":          gelombangNama,
+		"tahun_akademik":     tahunAkademik,
+		"status_pendaftaran": effectiveStatus,
+		"status_label":       statusLabel,
+		"kartu_sah":          kartuSah,
+		"kelulusan_sah":      kelulusanSah,
+		"tanggal_pengesahan": pendaftar.UpdatedAt,
+	})
+}
+
 

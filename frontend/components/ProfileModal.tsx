@@ -1,13 +1,10 @@
 "use client";
 
-import Image from "next/image";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import {
   X,
   User,
   Lock,
-  Camera,
-  Trash2,
   CheckCircle2,
   AlertCircle,
   Eye,
@@ -20,7 +17,7 @@ import {
   Save,
   KeyRound,
 } from "lucide-react";
-import { api, authStorage, UserSession, getFileUrl } from "@/lib/api";
+import { api, authStorage, UserSession } from "@/lib/api";
 import { useLanguage } from "@/lib/LanguageContext";
 
 interface ProfileModalProps {
@@ -35,7 +32,6 @@ export default function ProfileModal({
   onUserUpdated,
 }: ProfileModalProps) {
   const { lang } = useLanguage();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [activeTab, setActiveTab] = useState<"profile" | "security">("profile");
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
@@ -43,9 +39,7 @@ export default function ProfileModal({
   // Profile Form State
   const [namaLengkap, setNamaLengkap] = useState("");
   const [noHp, setNoHp] = useState("");
-  const [fotoProfil, setFotoProfil] = useState<string | undefined>("");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   // Password Form State
   const [oldPassword, setOldPassword] = useState("");
@@ -66,7 +60,6 @@ export default function ProfileModal({
       setCurrentUser(user);
       setNamaLengkap(user.nama_lengkap || "");
       setNoHp(user.no_hp || "");
-      setFotoProfil(user.foto_profil || "");
     }
   };
 
@@ -116,7 +109,6 @@ export default function ProfileModal({
           ...(currentUser as UserSession),
           nama_lengkap: res.data.nama_lengkap,
           no_hp: res.data.no_hp,
-          foto_profil: res.data.foto_profil || fotoProfil,
         };
         authStorage.setUser(updatedUser);
         setCurrentUser(updatedUser);
@@ -129,80 +121,6 @@ export default function ProfileModal({
       setErrorMessage(err.message || "Gagal memperbarui profil pengguna.");
     } finally {
       setIsSavingProfile(false);
-    }
-  };
-
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    // Validate size max 5MB
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMessage("Ukuran foto maksimal adalah 5MB.");
-      return;
-    }
-
-    // Validate type
-    const validTypes = ["image/jpeg", "image/png", "image/webp", "image/jpg"];
-    if (!validTypes.includes(file.type)) {
-      setErrorMessage("Format foto harus JPG, PNG, atau WEBP.");
-      return;
-    }
-
-    setIsUploadingPhoto(true);
-    setErrorMessage("");
-    setSuccessMessage("");
-
-    const formData = new FormData();
-    formData.append("foto_profil", file);
-
-    try {
-      const res = await api.upload("/auth/profile/photo", formData);
-      if (res.data) {
-        const updatedUser: UserSession = {
-          ...(currentUser as UserSession),
-          foto_profil: res.data.foto_profil,
-        };
-        authStorage.setUser(updatedUser);
-        setCurrentUser(updatedUser);
-        setFotoProfil(res.data.foto_profil);
-        if (onUserUpdated) onUserUpdated(updatedUser);
-      }
-      setSuccessMessage("Foto profil berhasil diperbarui!");
-      setTimeout(() => setSuccessMessage(""), 3500);
-    } catch (err: any) {
-      setErrorMessage(err.message || "Gagal mengunggah foto profil.");
-    } finally {
-      setIsUploadingPhoto(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
-  const handleDeletePhoto = async () => {
-    if (!fotoProfil) return;
-    if (!confirm("Apakah Anda yakin ingin menghapus foto profil ini?")) return;
-
-    setIsUploadingPhoto(true);
-    setErrorMessage("");
-    setSuccessMessage("");
-
-    try {
-      await api.delete("/auth/profile/photo");
-      const updatedUser: UserSession = {
-        ...(currentUser as UserSession),
-        foto_profil: "",
-      };
-      authStorage.setUser(updatedUser);
-      setCurrentUser(updatedUser);
-      setFotoProfil("");
-      if (onUserUpdated) onUserUpdated(updatedUser);
-
-      setSuccessMessage("Foto profil berhasil dihapus.");
-      setTimeout(() => setSuccessMessage(""), 3500);
-    } catch (err: any) {
-      setErrorMessage(err.message || "Gagal menghapus foto profil.");
-    } finally {
-      setIsUploadingPhoto(false);
     }
   };
 
@@ -343,72 +261,17 @@ export default function ProfileModal({
             <form onSubmit={handleUpdateProfile} className="space-y-5">
               {/* Avatar Section */}
               <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 pb-4 border-b border-slate-100">
-                <div className="relative group">
-                  <div className="w-20 h-20 sm:w-22 sm:h-22 rounded-full bg-[#0d3830] text-emerald-300 font-extrabold text-2xl flex items-center justify-center overflow-hidden border-2 border-emerald-200 shadow-md">
-                    {fotoProfil ? (
-                      <Image
-                        src={getFileUrl(fotoProfil)}
-                        alt="Foto Profil"
-                        width={88}
-                        height={88}
-                        unoptimized
-                        className="object-cover w-full h-full"
-                      />
-                    ) : (
-                      <span>{getInitials(currentUser?.nama_lengkap)}</span>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isUploadingPhoto}
-                    className="absolute bottom-0 right-0 p-2 rounded-full bg-[#0d3830] hover:bg-[#165349] text-white shadow-md transition cursor-pointer border-2 border-white"
-                    title="Ganti Foto Profil"
-                  >
-                    <Camera className="w-3.5 h-3.5" />
-                  </button>
-
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/jpg"
-                    onChange={handlePhotoUpload}
-                    className="hidden"
-                  />
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#0d3830] text-emerald-300 font-extrabold text-2xl flex items-center justify-center overflow-hidden border-2 border-emerald-200 shadow-md flex-shrink-0">
+                  <span>{getInitials(currentUser?.nama_lengkap)}</span>
                 </div>
 
-                <div className="flex flex-col items-center sm:items-start text-center sm:text-left space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm sm:text-base font-extrabold text-slate-900">
-                      {currentUser?.nama_lengkap}
-                    </span>
-                  </div>
+                <div className="flex flex-col items-center sm:items-start text-center sm:text-left space-y-1.5">
+                  <span className="text-sm sm:text-base font-extrabold text-slate-900">
+                    {currentUser?.nama_lengkap}
+                  </span>
                   <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${roleInfo.color}`}>
                     {roleInfo.label}
                   </span>
-                  <div className="flex items-center gap-2 pt-1.5">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={isUploadingPhoto}
-                      className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5"
-                    >
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>{isUploadingPhoto ? "Mengunggah..." : "Ubah Foto"}</span>
-                    </button>
-                    {fotoProfil && (
-                      <button
-                        type="button"
-                        onClick={handleDeletePhoto}
-                        disabled={isUploadingPhoto}
-                        className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg text-xs transition cursor-pointer"
-                        title="Hapus Foto Profil"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
                 </div>
               </div>
 

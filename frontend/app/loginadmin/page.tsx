@@ -23,7 +23,7 @@ export default function LoginAdminPage() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -50,8 +50,8 @@ export default function LoginAdminPage() {
       });
 
       if (res.data && res.data.token) {
-        authStorage.setToken(res.data.token);
-        authStorage.setUser(res.data.user);
+        authStorage.setToken(res.data.token, rememberMe);
+        authStorage.setUser(res.data.user, rememberMe);
 
         if (typeof window !== "undefined") {
           if (rememberMe) {
@@ -81,9 +81,9 @@ export default function LoginAdminPage() {
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900 flex flex-col justify-between">
       {/* Top Header Bar */}
-      <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="relative w-10 h-10 flex-shrink-0">
+      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="relative w-9 h-9 sm:w-10 sm:h-10 flex-shrink-0">
             <Image
               src="/logo-staici.png"
               alt="Logo STAICI"
@@ -92,27 +92,28 @@ export default function LoginAdminPage() {
               className="object-contain"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-sm font-extrabold text-[#0d3830] leading-tight">
               STAICI PMB
             </h1>
-            <p className="text-[11px] font-semibold text-slate-500 leading-tight">
-              Panitia PMB Utama &amp; Portal Administrasi Terpadu
+            <p className="text-[11px] font-semibold text-slate-500 leading-tight truncate">
+              Portal Administrasi Terpadu
             </p>
           </div>
         </div>
 
         <Link
           href="/login"
-          className="text-xs font-bold text-slate-700 hover:text-[#0d3830] flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 px-3.5 py-1.5 rounded-lg transition"
+          className="text-xs font-bold text-slate-700 hover:text-[#0d3830] flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 px-3 sm:px-3.5 py-1.5 rounded-lg transition whitespace-nowrap flex-shrink-0"
         >
           <GraduationCap className="w-4 h-4 text-[#0d3830]" />
-          <span>Login Calon Mahasiswa</span>
+          <span className="hidden sm:inline">Login Calon Mahasiswa</span>
+          <span className="sm:hidden">Portal Mhs</span>
         </Link>
       </header>
 
       {/* Main Content Login Form Container */}
-      <main className="flex-1 flex items-center justify-center p-6 my-8">
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-6 my-4 sm:my-8">
         <div className="max-w-4xl w-full bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden grid grid-cols-1 md:grid-cols-12">
           
           {/* Left Hero / Brand Column (5 cols) */}

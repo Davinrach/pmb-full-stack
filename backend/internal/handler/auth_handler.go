@@ -2,9 +2,8 @@ package handler
 
 import (
 	"fmt"
+	"log"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -160,7 +159,11 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 	// Kirim email OTP secara asinkron
 	go func(cfg *config.Config, toEmail, name, otp string) {
-		_ = util.SendVerificationOTPEmail(cfg, toEmail, name, otp)
+		if err := util.SendVerificationOTPEmail(cfg, toEmail, name, otp); err != nil {
+			log.Printf("❌ [EMAIL OTP] Gagal mengirimkan email ke %s: %v", toEmail, err)
+		} else {
+			log.Printf("✓ [EMAIL OTP] Email OTP berhasil dikirimkan ke %s", toEmail)
+		}
 	}(h.cfg, newUser.Email, newUser.NamaLengkap, otpCode)
 
 	resData := gin.H{
@@ -208,9 +211,20 @@ func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 		user.IsEmailVerified = true
 		user.VerificationOTP = ""
 		user.OTPExpiresAt = nil
-		if err := database.DB.Save(&user).Error; err != nil {
+		if err := database.DB.Model(&user).Updates(map[string]interface{}{
+			"is_email_verified": true,
+			"verification_otp":   "",
+			"otp_expires_at":    nil,
+		}).Error; err != nil {
 			response.InternalServerError(c, "Gagal mengupdate status verifikasi akun")
 			return
+		}
+	}
+
+	if crypto.IsEncryptedString(user.NIK) {
+		aad := []byte(fmt.Sprintf("users:nik:%s", user.UUID))
+		if dec, err := crypto.DecryptString(user.NIK, aad); err == nil {
+			user.NIK = dec
 		}
 	}
 
@@ -297,7 +311,11 @@ func (h *AuthHandler) ResendOTP(c *gin.Context) {
 
 	// Send email asynchronously
 	go func(cfg *config.Config, toEmail, name, otp string) {
-		_ = util.SendVerificationOTPEmail(cfg, toEmail, name, otp)
+		if err := util.SendVerificationOTPEmail(cfg, toEmail, name, otp); err != nil {
+			log.Printf("❌ [EMAIL OTP] Gagal mengirimkan email ke %s: %v", toEmail, err)
+		} else {
+			log.Printf("✓ [EMAIL OTP] Email OTP berhasil dikirimkan ke %s", toEmail)
+		}
 	}(h.cfg, user.Email, user.NamaLengkap, newOTP)
 
 	resData := gin.H{
@@ -388,6 +406,13 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		}
 	}
 
+	if crypto.IsEncryptedString(user.NIK) {
+		aad := []byte(fmt.Sprintf("users:nik:%s", user.UUID))
+		if dec, err := crypto.DecryptString(user.NIK, aad); err == nil {
+			user.NIK = dec
+		}
+	}
+
 	response.Success(c, http.StatusOK, "Login berhasil", gin.H{
 		"token": tokenString,
 		"user": gin.H{
@@ -422,8 +447,40 @@ func (h *AuthHandler) GetMe(c *gin.Context) {
 	var pendaftar *model.Pendaftar
 	if user.Role == model.RoleCalonMahasiswa {
 		var p model.Pendaftar
-		if err := database.DB.Preload("Gelombang").Preload("ProgramStudi").Preload("DataOrangTua").Preload("Berkas").Preload("Pembayaran").Where("user_id = ?", user.ID).First(&p).Error; err == nil {
+		if err := database.DB.Preload("User").Preload("Gelombang").Preload("ProgramStudi").Preload("DataOrangTua").Preload("Berkas").Preload("Pembayaran").Where("user_id = ?", user.ID).First(&p).Error; err == nil {
+			if crypto.IsEncryptedString(user.NIK) {
+				aad := []byte(fmt.Sprintf("users:nik:%s", user.UUID))
+				if dec, err := crypto.DecryptString(user.NIK, aad); err == nil {
+					user.NIK = dec
+				}
+			}
+			p.User = user
+			if p.ProgramStudiID != nil && *p.ProgramStudiID > 0 && p.ProgramStudi == nil {
+				var ps model.ProgramStudi
+				if err := database.DB.First(&ps, *p.ProgramStudiID).Error; err == nil {
+					p.ProgramStudi = &ps
+				}
+			}
+			if p.GelombangID != nil && *p.GelombangID > 0 && p.Gelombang == nil {
+				var gel model.Gelombang
+				if err := database.DB.First(&gel, *p.GelombangID).Error; err == nil {
+					p.Gelombang = &gel
+				}
+			}
+			if p.DataOrangTua == nil {
+				var ot model.OrangTua
+				if err := database.DB.Where("pendaftar_id = ?", p.ID).First(&ot).Error; err == nil {
+					p.DataOrangTua = &ot
+				}
+			}
 			pendaftar = &p
+		}
+	}
+
+	if crypto.IsEncryptedString(user.NIK) {
+		aad := []byte(fmt.Sprintf("users:nik:%s", user.UUID))
+		if dec, err := crypto.DecryptString(user.NIK, aad); err == nil {
+			user.NIK = dec
 		}
 	}
 
@@ -594,105 +651,5 @@ func (h *AuthHandler) UpdateProfile(c *gin.Context) {
 		"no_hp":        user.NoHP,
 		"nik":          user.NIK,
 		"role":         user.Role,
-		"foto_profil":  user.FotoProfil,
-	})
-}
-
-// UploadProfilePhoto handles uploading user avatar
-func (h *AuthHandler) UploadProfilePhoto(c *gin.Context) {
-	userID, exists := c.Get("user_id")
-	if !exists {
-		response.Unauthorized(c, "Sesi tidak valid")
-		return
-	}
-
-	file, err := c.FormFile("foto_profil")
-	if err != nil {
-		response.BadRequest(c, "Berkas foto profil wajib diunggah", err.Error())
-		return
-	}
-
-	// Max 5MB
-	if file.Size > 5*1024*1024 {
-		response.BadRequest(c, "Ukuran foto profil maksimal adalah 5MB", "File size exceeded")
-		return
-	}
-
-	ext := strings.ToLower(filepath.Ext(file.Filename))
-	if ext != ".jpg" && ext != ".jpeg" && ext != ".png" && ext != ".webp" {
-		response.BadRequest(c, "Format foto harus berupa JPG, JPEG, PNG, atau WEBP", "Invalid image extension")
-		return
-	}
-
-	var user model.User
-	if err := database.DB.First(&user, userID).Error; err != nil {
-		response.NotFound(c, "Pengguna tidak ditemukan")
-		return
-	}
-
-	avatarDir := filepath.Join(h.cfg.UploadDir, "avatars")
-	_ = os.MkdirAll(avatarDir, 0755)
-
-	// Remove previous avatar file if exists
-	if user.FotoProfil != "" {
-		oldFilePath := filepath.Join(h.cfg.UploadDir, strings.TrimPrefix(user.FotoProfil, "/uploads/"))
-		_ = os.Remove(oldFilePath)
-	}
-
-	newFileName := fmt.Sprintf("avatar_%v_%d%s", userID, time.Now().Unix(), ext)
-	dst := filepath.Join(avatarDir, newFileName)
-
-	if err := c.SaveUploadedFile(file, dst); err != nil {
-		response.InternalServerError(c, fmt.Sprintf("Gagal menyimpan berkas foto: %v", err))
-		return
-	}
-
-	relativeURL := fmt.Sprintf("/uploads/avatars/%s", newFileName)
-	user.FotoProfil = relativeURL
-	if err := database.DB.Save(&user).Error; err != nil {
-		response.InternalServerError(c, "Gagal mengupdate foto profil di basis data")
-		return
-	}
-
-	response.Success(c, http.StatusOK, "Foto profil berhasil diperbarui", gin.H{
-		"id":           user.ID,
-		"nama_lengkap": user.NamaLengkap,
-		"email":        user.Email,
-		"no_hp":        user.NoHP,
-		"nik":          user.NIK,
-		"role":         user.Role,
-		"foto_profil":  user.FotoProfil,
-	})
-}
-
-// DeleteProfilePhoto removes user's profile photo
-func (h *AuthHandler) DeleteProfilePhoto(c *gin.Context) {
-	userID, exists := c.Get("user_id")
-	if !exists {
-		response.Unauthorized(c, "Sesi tidak valid")
-		return
-	}
-
-	var user model.User
-	if err := database.DB.First(&user, userID).Error; err != nil {
-		response.NotFound(c, "Pengguna tidak ditemukan")
-		return
-	}
-
-	if user.FotoProfil != "" {
-		oldFilePath := filepath.Join(h.cfg.UploadDir, strings.TrimPrefix(user.FotoProfil, "/uploads/"))
-		_ = os.Remove(oldFilePath)
-		user.FotoProfil = ""
-		database.DB.Save(&user)
-	}
-
-	response.Success(c, http.StatusOK, "Foto profil berhasil dihapus", gin.H{
-		"id":           user.ID,
-		"nama_lengkap": user.NamaLengkap,
-		"email":        user.Email,
-		"no_hp":        user.NoHP,
-		"nik":          user.NIK,
-		"role":         user.Role,
-		"foto_profil":  "",
 	})
 }

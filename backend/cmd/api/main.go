@@ -91,6 +91,7 @@ func main() {
 		api.GET("/hotline", cmsHandler.ListPublicHotline)
 		api.GET("/persyaratan", cmsHandler.ListPublicPersyaratan)
 		api.GET("/public/translations", translationHandler.GetPublicTranslations)
+		api.GET("/public/verifikasi", publicHandler.VerifyDokumen)
 
 		api.GET("/program-studi", func(c *gin.Context) {
 			var results []model.ProgramStudi
@@ -127,8 +128,6 @@ func main() {
 		{
 			authRequired.GET("/auth/me", authHandler.GetMe)
 			authRequired.PUT("/auth/profile", authHandler.UpdateProfile)
-			authRequired.POST("/auth/profile/photo", authHandler.UploadProfilePhoto)
-			authRequired.DELETE("/auth/profile/photo", authHandler.DeleteProfilePhoto)
 			authRequired.POST("/auth/change-password", authHandler.ChangePassword)
 
 			// Protected Document Streaming (PRD 7.1)

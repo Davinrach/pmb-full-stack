@@ -182,33 +182,68 @@ func (h *PembayaranHandler) KonfirmasiPembayaran(c *gin.Context) {
 		noRekTujuan = "7148899012"
 	}
 
-	pembayaran := model.Pembayaran{
-		PendaftarID:         pendaftar.ID,
-		Jumlah:              biaya,
-		BankTujuan:          bankTujuan,
-		NomorRekeningTujuan: noRekTujuan,
-		NamaPengirim:        namaPengirim,
-		BuktiTransferPath:   targetPath,
-		Status:              model.StatusBayarMenungguVerifikasi,
-	}
-
 	tx := database.DB.Begin()
-	if err := tx.Create(&pembayaran).Error; err != nil {
-		tx.Rollback()
-		response.InternalServerError(c, err.Error())
-		return
+
+	var existingBayar model.Pembayaran
+	errFind := tx.Where("pendaftar_id = ? AND status != 'diterima'", pendaftar.ID).Order("id desc").First(&existingBayar).Error
+	var savedPayment model.Pembayaran
+
+	if errFind == nil && existingBayar.ID != 0 {
+		// Hapus file bukti lama dari disk jika berbeda
+		if existingBayar.BuktiTransferPath != "" && existingBayar.BuktiTransferPath != targetPath {
+			_ = os.Remove(existingBayar.BuktiTransferPath)
+		}
+		existingBayar.Jumlah = biaya
+		existingBayar.BankTujuan = bankTujuan
+		existingBayar.NomorRekeningTujuan = noRekTujuan
+		existingBayar.NamaPengirim = namaPengirim
+		existingBayar.BuktiTransferPath = targetPath
+		existingBayar.Status = model.StatusBayarMenungguVerifikasi
+		existingBayar.AlasanPenolakan = "" // Bersihkan catatan penolakan lama
+		existingBayar.VerifiedBy = nil
+		existingBayar.VerifiedAt = nil
+		if err := tx.Save(&existingBayar).Error; err != nil {
+			tx.Rollback()
+			response.InternalServerError(c, err.Error())
+			return
+		}
+		// Bersihkan record pembayaran ganda lainnya jika ada
+		tx.Where("pendaftar_id = ? AND id != ? AND status != 'diterima'", pendaftar.ID, existingBayar.ID).Delete(&model.Pembayaran{})
+		savedPayment = existingBayar
+	} else {
+		pembayaran := model.Pembayaran{
+			PendaftarID:         pendaftar.ID,
+			Jumlah:              biaya,
+			BankTujuan:          bankTujuan,
+			NomorRekeningTujuan: noRekTujuan,
+			NamaPengirim:        namaPengirim,
+			BuktiTransferPath:   targetPath,
+			Status:              model.StatusBayarMenungguVerifikasi,
+		}
+		if err := tx.Create(&pembayaran).Error; err != nil {
+			tx.Rollback()
+			response.InternalServerError(c, err.Error())
+			return
+		}
+		savedPayment = pembayaran
 	}
 
-	// Update status pendaftaran menjadi Menunggu Verifikasi (FR-4.3, Section 8.8)
-	pendaftar.StatusPendaftaran = model.StatusMenungguVerifikasi
-	if err := tx.Save(pendaftar).Error; err != nil {
+	// Update status pendaftaran menjadi Menunggu Verifikasi & bersihkan catatan revisi pembayaran
+	catatanRevisi := pendaftar.CatatanRevisi
+	if strings.Contains(strings.ToLower(catatanRevisi), "bayar") || strings.Contains(strings.ToLower(catatanRevisi), "transfer") {
+		catatanRevisi = ""
+	}
+	if err := tx.Model(&model.Pendaftar{}).Where("id = ?", pendaftar.ID).Updates(map[string]interface{}{
+		"status_pendaftaran": model.StatusMenungguVerifikasi,
+		"catatan_revisi":      catatanRevisi,
+	}).Error; err != nil {
 		tx.Rollback()
 		response.InternalServerError(c, err.Error())
 		return
 	}
 	tx.Commit()
 
-	response.Success(c, http.StatusCreated, "Bukti pembayaran berhasil diunggah. Panitia PMB akan memverifikasi berkas dan pembayaran Anda.", pembayaran)
+	response.Success(c, http.StatusOK, "Bukti pembayaran berhasil diperbarui. Panitia PMB akan memverifikasi berkas dan pembayaran Anda.", savedPayment)
 }
 
 // GetStatusPembayaran returns current payment status (FR-4.3, FR-7.5)

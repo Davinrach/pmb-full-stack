@@ -7,18 +7,18 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Menu, User as UserIcon, LogOut, LayoutDashboard, UserCheck, Settings } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
 import ProfileModal from "@/components/ProfileModal";
-import { authStorage, UserSession, getFileUrl, api } from "@/lib/api";
+import { authStorage, UserSession, api } from "@/lib/api";
 
 import { useLanguage } from "@/lib/LanguageContext";
 
 interface NavbarProps {
-  activePage?: "beranda" | "pendaftaran" | "program-studi" | "faq";
+  activePage?: "beranda" | "pendaftaran" | "program-studi" | "faq" | "jalur";
 }
 
 export default function Navbar({ activePage = "beranda" }: NavbarProps) {
   const router = useRouter();
   const { lang, setLang, t } = useLanguage();
-  const [currentActive, setCurrentActive] = useState<"beranda" | "pendaftaran" | "program-studi" | "faq">(activePage);
+  const [currentActive, setCurrentActive] = useState<"beranda" | "pendaftaran" | "program-studi" | "faq" | "jalur">(activePage);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -38,6 +38,8 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
 
     if (window.location.hash === "#faq") {
       setCurrentActive("faq");
+    } else if (window.location.hash === "#jalur-pendaftaran") {
+      setCurrentActive("jalur");
     } else if (window.location.hash === "#program-studi") {
       setCurrentActive("program-studi");
     }
@@ -48,11 +50,14 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
         window.requestAnimationFrame(() => {
           const scrollPos = window.scrollY;
           const prodiEl = document.getElementById("program-studi");
+          const jalurEl = document.getElementById("jalur-pendaftaran");
           const faqEl = document.getElementById("faq");
           const offset = 140;
 
           if (faqEl && scrollPos >= faqEl.offsetTop - offset) {
             setCurrentActive("faq");
+          } else if (jalurEl && scrollPos >= jalurEl.offsetTop - offset) {
+            setCurrentActive("jalur");
           } else if (prodiEl && scrollPos >= prodiEl.offsetTop - offset) {
             setCurrentActive("program-studi");
           } else {
@@ -144,7 +149,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }
             }}
-            className="flex items-center py-1 group"
+            className="flex items-center py-1 group min-w-0"
           >
             <div className="flex items-center flex-shrink-0 transition-transform duration-200 group-hover:scale-[1.02]">
               <Image
@@ -154,7 +159,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
                 height={34}
                 priority
                 unoptimized
-                className="h-8 sm:h-[34px] lg:h-9 w-auto object-contain"
+                className="h-7 sm:h-[34px] lg:h-9 w-auto max-w-[165px] sm:max-w-none object-contain"
               />
             </div>
           </Link>
@@ -232,6 +237,30 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
               </div>
             </div>
 
+            {/* Jalur Pendaftaran */}
+            <Link
+              href="/#jalur-pendaftaran"
+              onClick={(e) => {
+                setCurrentActive("jalur");
+                if (typeof window !== "undefined" && window.location.pathname === "/") {
+                  const el = document.getElementById("jalur-pendaftaran");
+                  if (el) {
+                    e.preventDefault();
+                    const yOffset = -75;
+                    const y = el.getBoundingClientRect().top + window.pageYOffset + yOffset;
+                    window.scrollTo({ top: y, behavior: "smooth" });
+                  }
+                }
+              }}
+              className={`inline-flex items-center cursor-pointer transition-colors ${
+                currentActive === "jalur"
+                  ? "text-[#0d3830] font-bold border-b-2 border-[#0d3830] pb-0.5"
+                  : "text-slate-600 hover:text-[#0d3830]"
+              }`}
+            >
+              {t.navbar.jalur || "Jalur Pendaftaran"}
+            </Link>
+
             {/* FAQ (Ditukar posisinya sebelum Pendaftaran) */}
             <Link
               href="/#faq"
@@ -258,7 +287,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
 
             {/* Pendaftaran (Tombol Hijau Resmi) */}
             <Link
-              href="/pendaftaran"
+              href={user ? "/dashboard" : "/login?redirect=/dashboard"}
               onClick={() => setCurrentActive("pendaftaran")}
               className={`inline-flex items-center px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs ${
                 currentActive === "pendaftaran"
@@ -266,12 +295,12 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
                   : "bg-[#0d3830] hover:bg-[#165349] text-white shadow-xs hover:shadow-sm"
               }`}
             >
-              <span>{t.navbar.pendaftaran}</span>
+              <span>{user ? (t.navbar.dashboardPmb || "Dashboard PMB") : t.navbar.pendaftaran}</span>
             </Link>
           </nav>
 
           {/* Right Action Buttons */}
-          <div className="hidden sm:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-3">
             {/* Language Switcher */}
             <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200/80 text-xs font-bold">
               <button
@@ -307,18 +336,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
                   className="flex items-center gap-2.5 p-1.5 pr-3 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded-full transition shadow-xs cursor-pointer group"
                 >
                   <div className="w-8 h-8 rounded-full bg-[#0d3830] text-emerald-300 font-extrabold text-xs flex items-center justify-center flex-shrink-0 shadow-inner overflow-hidden border border-emerald-300/30">
-                    {user.foto_profil ? (
-                      <Image
-                        src={getFileUrl(user.foto_profil)}
-                        alt={user.nama_lengkap}
-                        width={32}
-                        height={32}
-                        unoptimized
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      getInitials(user.nama_lengkap)
-                    )}
+                    {getInitials(user.nama_lengkap)}
                   </div>
                   <span className="text-xs font-bold text-slate-900 truncate max-w-[130px]">
                     {user.nama_lengkap}
@@ -455,6 +473,28 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
               })}
             </div>
 
+            {/* Jalur Pendaftaran */}
+            <Link
+              href="/#jalur-pendaftaran"
+              onClick={() => {
+                setCurrentActive("jalur");
+                setMobileMenuOpen(false);
+                if (typeof window !== "undefined" && window.location.pathname === "/") {
+                  const el = document.getElementById("jalur-pendaftaran");
+                  if (el) {
+                    const yOffset = -110;
+                    const y = el.getBoundingClientRect().top + window.pageYOffset + yOffset;
+                    window.scrollTo({ top: y, behavior: "smooth" });
+                  }
+                }
+              }}
+              className={`block text-sm ${
+                currentActive === "jalur" ? "font-bold text-[#0d3830]" : "font-medium text-slate-700 hover:text-[#0d3830]"
+              }`}
+            >
+              {t.navbar.jalur || "Jalur Pendaftaran"}
+            </Link>
+
             <Link
               href="/#faq"
               onClick={() => {
@@ -478,14 +518,14 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
 
             {/* Mobile Pendaftaran */}
             <Link
-              href="/pendaftaran"
+              href={user ? "/dashboard" : "/login?redirect=/dashboard"}
               onClick={() => {
                 setCurrentActive("pendaftaran");
                 setMobileMenuOpen(false);
               }}
               className="flex items-center justify-between p-2.5 rounded-xl bg-[#0d3830] text-white text-xs font-bold shadow-xs transition-all"
             >
-              <span>{t.navbar.pendaftaran}</span>
+              <span>{user ? (t.navbar.dashboardPmb || "Dashboard PMB") : t.navbar.pendaftaran}</span>
               <ChevronRight className="w-4 h-4 text-emerald-300" />
             </Link>
 

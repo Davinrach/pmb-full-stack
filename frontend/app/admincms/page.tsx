@@ -39,6 +39,7 @@ import {
   Plus,
   SlidersHorizontal,
   Download,
+  Printer,
   RotateCcw,
   UserCheck,
   Zap,
@@ -74,15 +75,17 @@ import {
   Headphones,
   Globe,
   Languages,
+  Menu,
 } from "lucide-react";
-import { api, authStorage, getFileUrl } from "@/lib/api";
+import { api, authStorage, getFileUrl, openProtectedBerkas } from "@/lib/api";
 
 // Lucide Icon Component Map
 const LUCIDE_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Users, UserCheck, UserPlus, GraduationCap, School,
   FileText, FileCheck, FileQuestion, BookOpen, Layers,
   Award, ShieldCheck, ShieldAlert, Key, Lock,
-  Download, RefreshCw, History, Database,
+  Download,
+  Printer, RefreshCw, History, Database,
   CreditCard, Wallet, Receipt,
 
 
@@ -395,6 +398,7 @@ function getStatusPendaftaranBadge(status: string) {
         </span>
       );
     case "lolos_seleksi":
+    case "daftar_ulang":
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-100 border border-emerald-300 text-[#0d3830] font-extrabold rounded-lg text-[11px] whitespace-nowrap">
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
@@ -406,13 +410,6 @@ function getStatusPendaftaranBadge(status: string) {
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-rose-50 border border-rose-200 text-rose-800 font-bold rounded-lg text-[11px] whitespace-nowrap">
           <XCircle className="w-3.5 h-3.5 text-rose-600" />
           <span>Tidak Lolos</span>
-        </span>
-      );
-    case "daftar_ulang":
-      return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#0d3830] border border-[#0d3830] text-white font-bold rounded-lg text-[11px] whitespace-nowrap shadow-2xs">
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
-          <span>Daftar Ulang (Mhs Aktif)</span>
         </span>
       );
     case "kadaluarsa":
@@ -433,8 +430,9 @@ function getStatusPendaftaranBadge(status: string) {
 export default function AdminCMSDashboardPage() {
   const router = useRouter();
 
-  // Active Main Tab
+  // Active Main Tab & Mobile Drawer
   const [activeTab, setActiveTab] = useState<string>("pendaftar");
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // Dynamic Nav Menu Groups from Backend API
   const [navMenuGroups, setNavMenuGroups] = useState<any[]>([]);
@@ -645,7 +643,7 @@ export default function AdminCMSDashboardPage() {
   const [isEditProdiOpen, setIsEditProdiOpen] = useState(false);
   const [selectedProdiId, setSelectedProdiId] = useState<number | null>(null);
 
-  const [prodiModalTab, setProdiModalTab] = useState<"dasar" | "profil" | "capaian" | "gelar">("dasar");
+  const [prodiModalTab, setProdiModalTab] = useState<"dasar" | "profil" | "capaian" | "gelar" | "peminatan">("dasar");
   const [prodiForm, setProdiForm] = useState<{
     kode: string;
     nama: string;
@@ -659,6 +657,7 @@ export default function AdminCMSDashboardPage() {
     profil_lulusan_intro_en?: string;
     profil_lulusan: { title: string; desc: string; title_en?: string; desc_en?: string }[];
     capaian_pembelajaran: { title: string; desc: string; title_en?: string; desc_en?: string }[];
+    bidang_peminatan: { nama: string; deskripsi?: string }[];
     is_aktif: boolean;
   }>({
     kode: "",
@@ -669,6 +668,7 @@ export default function AdminCMSDashboardPage() {
     profil_lulusan_intro: "",
     profil_lulusan: [{ title: "", desc: "" }],
     capaian_pembelajaran: [{ title: "", desc: "" }],
+    bidang_peminatan: [{ nama: "", deskripsi: "" }],
     is_aktif: true,
   });
 
@@ -712,8 +712,9 @@ export default function AdminCMSDashboardPage() {
   const [isSeleksiLoading, setIsSeleksiLoading] = useState(false);
   const [selectedForSeleksi, setSelectedForSeleksi] = useState<any | null>(null);
   const [isSeleksiModalOpen, setIsSeleksiModalOpen] = useState(false);
+  const [isSeleksiConfirmOpen, setIsSeleksiConfirmOpen] = useState(false);
   const [seleksiForm, setSeleksiForm] = useState<{
-    status: "lolos_seleksi" | "mengikuti_ujian" | "tidak_lolos" | "berkas_diverifikasi" | "daftar_ulang";
+    status: "lolos_seleksi" | "mengikuti_ujian" | "tidak_lolos" | "berkas_diverifikasi";
     nilai_ujian: string;
     nilai_wawancara: string;
     catatan: string;
@@ -723,6 +724,19 @@ export default function AdminCMSDashboardPage() {
     nilai_wawancara: "",
     catatan: "",
   });
+
+  const getDefaultSeleksiNote = (status: string) => {
+    switch (status) {
+      case "lolos_seleksi":
+        return "Selamat! Anda dinyatakan Lolos Seleksi (Diterima) sebagai Calon Mahasiswa Baru STAI Cendekia Insani Situbondo Tahun Akademik 2026/2027. Silakan cetak Bukti Kelulusan Resmi melalui portal PMB dan segera hubungi pihak Sekretariat / Panitia PMB Kampus (+62 852-3343-2221) untuk arahan selanjutnya.";
+      case "mengikuti_ujian":
+        return "Anda dijadwalkan mengikuti sesi Tes / Wawancara Seleksi PMB STAI Cendekia Insani Situbondo pada [Hari, Tanggal, Jam] bertempat di [Kampus STAICI / Online WhatsApp]. Silakan hubungi Sekretariat Panitia PMB (+62 852-3343-2221) untuk konfirmasi kehadiran.";
+      case "tidak_lolos":
+        return "Mohon maaf, Anda belum memenuhi kualifikasi seleksi Penerimaan Mahasiswa Baru STAI Cendekia Insani Situbondo pada periode ini. Terima kasih telah mendaftar. Silakan hubungi Sekretariat Panitia PMB (+62 852-3343-2221) untuk informasi gelombang berikutnya.";
+      default:
+        return "";
+    }
+  };
 
   // Dynamic CMS Settings State
   const [settings, setSettings] = useState<{
@@ -1519,24 +1533,36 @@ export default function AdminCMSDashboardPage() {
   const handleOpenSeleksiModal = (applicant: any) => {
     setSelectedForSeleksi(applicant);
     const currStatus = applicant.status_pendaftaran;
-    let initialStatus: "lolos_seleksi" | "mengikuti_ujian" | "tidak_lolos" | "berkas_diverifikasi" | "daftar_ulang" = "lolos_seleksi";
+    let initialStatus: "lolos_seleksi" | "mengikuti_ujian" | "tidak_lolos" | "berkas_diverifikasi" = "lolos_seleksi";
     if (currStatus === "mengikuti_ujian") initialStatus = "mengikuti_ujian";
     else if (currStatus === "tidak_lolos") initialStatus = "tidak_lolos";
-    else if (currStatus === "lolos_seleksi") initialStatus = "lolos_seleksi";
-    else if (currStatus === "daftar_ulang") initialStatus = "daftar_ulang";
-    else if (currStatus === "berkas_diverifikasi") initialStatus = "berkas_diverifikasi";
+    else if (currStatus === "lolos_seleksi" || currStatus === "daftar_ulang") initialStatus = "lolos_seleksi";
+
+    const hasExistingDecisionNote =
+      Boolean(applicant.catatan_seleksi) &&
+      ["lolos_seleksi", "mengikuti_ujian", "tidak_lolos", "daftar_ulang"].includes(currStatus);
 
     setSeleksiForm({
       status: initialStatus,
       nilai_ujian: "",
       nilai_wawancara: "",
-      catatan: applicant.catatan_seleksi || applicant.catatan_revisi || "",
+      catatan: hasExistingDecisionNote ? applicant.catatan_seleksi : getDefaultSeleksiNote(initialStatus),
     });
+    setIsSeleksiConfirmOpen(false);
     setIsSeleksiModalOpen(true);
   };
 
-  const handleSubmitSeleksi = async (e: React.FormEvent) => {
+  const handlePreSubmitSeleksi = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedForSeleksi) return;
+    if (!seleksiForm.catatan.trim()) {
+      alert("Harap lengkapi catatan keputusan / arahan untuk calon mahasiswa terlebih dahulu.");
+      return;
+    }
+    setIsSeleksiConfirmOpen(true);
+  };
+
+  const handleConfirmSubmitSeleksi = async () => {
     if (!selectedForSeleksi) return;
     setIsProcessing(true);
     try {
@@ -1549,14 +1575,13 @@ export default function AdminCMSDashboardPage() {
       const statusLabel =
         seleksiForm.status === "lolos_seleksi"
           ? "Lolos Seleksi (Diterima)"
-          : seleksiForm.status === "daftar_ulang"
-            ? "Daftar Ulang (Mahasiswa Aktif)"
-            : seleksiForm.status === "mengikuti_ujian"
-              ? "Jadwalkan Wawancara"
-              : seleksiForm.status === "tidak_lolos"
-                ? "Tidak Lolos"
-                : "Berkas Sah";
+          : seleksiForm.status === "mengikuti_ujian"
+            ? "Jadwalkan Wawancara / Tes"
+            : seleksiForm.status === "tidak_lolos"
+              ? "Tidak Lolos"
+              : "Berkas Sah";
       alert(`Keputusan seleksi berhasil disimpan! Status calon mahasiswa: ${statusLabel}`);
+      setIsSeleksiConfirmOpen(false);
       setIsSeleksiModalOpen(false);
       setSelectedForSeleksi(null);
       loadSeleksiData();
@@ -2547,6 +2572,28 @@ export default function AdminCMSDashboardPage() {
     });
   };
 
+  const handleAddPeminatanItem = () => {
+    setProdiForm((prev) => ({
+      ...prev,
+      bidang_peminatan: [...(prev.bidang_peminatan || []), { nama: "", deskripsi: "" }],
+    }));
+  };
+
+  const handleRemovePeminatanItem = (index: number) => {
+    setProdiForm((prev) => ({
+      ...prev,
+      bidang_peminatan: (prev.bidang_peminatan || []).filter((_: any, i: number) => i !== index),
+    }));
+  };
+
+  const handlePeminatanItemChange = (index: number, field: "nama" | "deskripsi", value: string) => {
+    setProdiForm((prev) => {
+      const updated = [...(prev.bidang_peminatan || [])];
+      updated[index] = { ...updated[index], [field]: value };
+      return { ...prev, bidang_peminatan: updated };
+    });
+  };
+
   const openAddProdiModal = () => {
     setSelectedProdiId(null);
     setProdiModalTab("dasar");
@@ -2559,6 +2606,7 @@ export default function AdminCMSDashboardPage() {
       profil_lulusan_intro: "",
       profil_lulusan: [{ title: "", desc: "" }],
       capaian_pembelajaran: [{ title: "", desc: "" }],
+      bidang_peminatan: [{ nama: "", deskripsi: "" }],
       is_aktif: true,
     });
     setIsAddProdiOpen(true);
@@ -2590,6 +2638,20 @@ export default function AdminCMSDashboardPage() {
       }
     }
 
+    let parsedPeminatan: any[] = [];
+    if (Array.isArray(prodi.bidang_peminatan)) {
+      parsedPeminatan = prodi.bidang_peminatan;
+    } else if (typeof prodi.bidang_peminatan === "string" && prodi.bidang_peminatan) {
+      try {
+        parsedPeminatan = JSON.parse(prodi.bidang_peminatan);
+      } catch {
+        parsedPeminatan = prodi.bidang_peminatan
+          .split(/[\n,]+/)
+          .map((s: string) => ({ nama: s.trim(), deskripsi: "" }))
+          .filter((x: any) => x.nama);
+      }
+    }
+
     setProdiForm({
       kode: prodi.kode || "",
       nama: prodi.nama || "",
@@ -2599,6 +2661,7 @@ export default function AdminCMSDashboardPage() {
       profil_lulusan_intro: prodi.profil_lulusan_intro || "",
       profil_lulusan: parsedProfil.length > 0 ? parsedProfil : [{ title: "", desc: "" }],
       capaian_pembelajaran: parsedCapaian.length > 0 ? parsedCapaian : [{ title: "", desc: "" }],
+      bidang_peminatan: parsedPeminatan.length > 0 ? parsedPeminatan : [{ nama: "", deskripsi: "" }],
       is_aktif: prodi.is_aktif ?? true,
     });
     setIsEditProdiOpen(true);
@@ -2612,6 +2675,7 @@ export default function AdminCMSDashboardPage() {
         ...prodiForm,
         profil_lulusan: JSON.stringify(prodiForm.profil_lulusan.filter((p) => p.title.trim())),
         capaian_pembelajaran: JSON.stringify(prodiForm.capaian_pembelajaran.filter((c) => c.title.trim())),
+        bidang_peminatan: JSON.stringify((prodiForm.bidang_peminatan || []).filter((b: any) => b.nama.trim())),
         alur_pendaftaran: "",
       };
       await api.post("/admin/program-studi", payload);
@@ -2634,6 +2698,7 @@ export default function AdminCMSDashboardPage() {
         ...prodiForm,
         profil_lulusan: JSON.stringify(prodiForm.profil_lulusan.filter((p) => p.title.trim())),
         capaian_pembelajaran: JSON.stringify(prodiForm.capaian_pembelajaran.filter((c) => c.title.trim())),
+        bidang_peminatan: JSON.stringify((prodiForm.bidang_peminatan || []).filter((b: any) => b.nama.trim())),
         alur_pendaftaran: "",
       };
       await api.put(`/admin/program-studi/${selectedProdiId}`, payload);
@@ -2987,31 +3052,54 @@ export default function AdminCMSDashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] flex font-sans text-slate-900">
+    <div className="min-h-screen bg-[#f8fafc] flex font-sans text-slate-900 relative">
 
-      {/* 1. DYNAMIC LEFT SIDEBAR (RBAC Dynamic Menu Groups) */}
-      <aside className="w-64 bg-white border-r border-slate-200/80 flex flex-col justify-between flex-shrink-0 min-h-screen sticky top-0 h-screen overflow-y-auto">
+      {/* Mobile Sidebar Backdrop */}
+      {mobileSidebarOpen && (
+        <div
+          onClick={() => setMobileSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs lg:hidden"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* 1. DYNAMIC LEFT SIDEBAR (Responsive Drawer on Mobile, Sticky on Desktop) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-200/80 flex flex-col justify-between flex-shrink-0 h-screen overflow-y-auto transform transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:translate-x-0 ${
+          mobileSidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
+        }`}
+      >
         <div>
           {/* Logo & Header */}
-          <div className="p-5 border-b border-slate-100 flex items-center gap-3">
-            <div className="relative w-11 h-11 flex-shrink-0">
-              <Image
-                src="/logo-staici.png"
-                alt="Logo STAICI"
-                width={44}
-                height={44}
-                unoptimized
-                className="object-contain"
-              />
+          <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="relative w-10 h-10 sm:w-11 sm:h-11 flex-shrink-0">
+                <Image
+                  src="/logo-staici.png"
+                  alt="Logo STAICI"
+                  width={44}
+                  height={44}
+                  unoptimized
+                  className="object-contain"
+                />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-base font-black text-[#0d3830] leading-tight font-serif">
+                  STAICI PMB
+                </h1>
+                <p className="text-xs font-semibold text-slate-500 leading-tight truncate">
+                  Panitia PMB Utama
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-base font-black text-[#0d3830] leading-tight font-serif">
-                STAICI PMB
-              </h1>
-              <p className="text-xs font-semibold text-slate-500 leading-tight">
-                Panitia PMB Utama
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(false)}
+              className="lg:hidden p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+              aria-label="Tutup Menu Sidebar"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
           {/* Quick Search inside Sidebar */}
@@ -3050,7 +3138,10 @@ export default function AdminCMSDashboardPage() {
                       <button
                         key={m.id}
                         type="button"
-                        onClick={() => setActiveTab(m.url || m.key)}
+                        onClick={() => {
+                          setActiveTab(m.url || m.key);
+                          setMobileSidebarOpen(false);
+                        }}
                         className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${isActive
                             ? "bg-[#0d3830] text-white shadow-xs"
                             : "text-slate-600 hover:bg-slate-100"
@@ -3080,7 +3171,10 @@ export default function AdminCMSDashboardPage() {
               <div className="space-y-1">
                 <button
                   type="button"
-                  onClick={() => setActiveTab("pendaftar")}
+                  onClick={() => {
+                    setActiveTab("pendaftar");
+                    setMobileSidebarOpen(false);
+                  }}
                   className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${activeTab === "pendaftar" ? "bg-[#0d3830] text-white" : "text-slate-600 hover:bg-slate-100"
                     }`}
                 >
@@ -3096,7 +3190,10 @@ export default function AdminCMSDashboardPage() {
                 {currentUser?.role === "super_admin" && (
                   <button
                     type="button"
-                    onClick={() => setActiveTab("rbac")}
+                    onClick={() => {
+                      setActiveTab("rbac");
+                      setMobileSidebarOpen(false);
+                    }}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${activeTab === "rbac" ? "bg-[#0d3830] text-white" : "text-slate-600 hover:bg-slate-100"
                       }`}
                   >
@@ -3150,21 +3247,29 @@ export default function AdminCMSDashboardPage() {
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
 
         {/* Top Navbar Header */}
-        <header className="bg-white border-b border-slate-200/80 px-6 py-3.5 flex items-center justify-between sticky top-0 z-20 shadow-xs">
-          {/* Left Breadcrumb */}
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <span className="font-extrabold text-[#0d3830]">PMB STAICI</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-            <span>Portal Administrasi Terpadu</span>
+        <header className="bg-white border-b border-slate-200/80 px-4 sm:px-6 py-3 sm:py-3.5 flex items-center justify-between gap-2 sticky top-0 z-20 shadow-xs">
+          {/* Left Hamburger (Mobile) + Breadcrumb */}
+          <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="lg:hidden p-2 -ml-1.5 text-slate-700 hover:text-[#0d3830] hover:bg-slate-100 rounded-xl transition cursor-pointer flex-shrink-0"
+              aria-label="Buka Menu Admin"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <span className="font-extrabold text-[#0d3830] whitespace-nowrap">PMB STAICI</span>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-300 hidden sm:inline flex-shrink-0" />
+            <span className="hidden sm:inline truncate">Portal Administrasi Terpadu</span>
           </div>
 
           {/* Right Header Status & Preview */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 flex-shrink-0">
             <a
               href="/"
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 rounded-xl text-xs font-bold border border-slate-200 transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              className="px-3 sm:px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 rounded-xl text-xs font-bold border border-slate-200 transition flex items-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap"
               title="Buka Website Portal PMB Utama di Tab Baru"
             >
               <ExternalLink className="w-3.5 h-3.5 text-[#0d3830]" />
@@ -3174,7 +3279,7 @@ export default function AdminCMSDashboardPage() {
         </header>
 
         {/* Dashboard Content */}
-        <div className="p-6 space-y-6 max-w-7xl w-full mx-auto">
+        <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl w-full mx-auto">
 
           {/* Main Title Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -3416,7 +3521,7 @@ export default function AdminCMSDashboardPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 justify-end">
+                    <div className="flex flex-wrap items-center gap-3 justify-between sm:justify-end">
                       <span className="text-xs font-medium text-slate-500">
                         <strong className="text-slate-800">{matrixAllowedMenuIDs.length}</strong> menu diizinkan
                       </span>
@@ -3424,7 +3529,7 @@ export default function AdminCMSDashboardPage() {
                         type="button"
                         onClick={handleSaveRolePermissions}
                         disabled={isProcessing}
-                        className="px-5 py-2.5 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer disabled:opacity-75"
+                        className="w-full sm:w-auto justify-center px-5 py-2.5 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer disabled:opacity-75"
                       >
                         <Save className="w-4 h-4 text-amber-400" />
                         <span>{isProcessing ? "Menyimpan..." : "Simpan Hak Akses Role"}</span>
@@ -3455,7 +3560,7 @@ export default function AdminCMSDashboardPage() {
 
                       return (
                         <div key={group.id} className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                          <div className="bg-slate-100 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+                          <div className="bg-slate-100 px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-3">
                               <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
                                 Group: {group.nama}
@@ -4181,7 +4286,7 @@ export default function AdminCMSDashboardPage() {
                 <select
                   value={prodiFilter}
                   onChange={(e) => setProdiFilter(e.target.value)}
-                  className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:border-[#0d3830]"
+                  className="w-full sm:w-auto px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:border-[#0d3830]"
                 >
                   <option value="">Semua Program Studi</option>
                   {prodiList.map((prodi) => (
@@ -4194,7 +4299,7 @@ export default function AdminCMSDashboardPage() {
                 <select
                   value={jalurFilter}
                   onChange={(e) => setJalurFilter(e.target.value)}
-                  className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:border-[#0d3830]"
+                  className="w-full sm:w-auto px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:border-[#0d3830]"
                 >
                   <option value="">Semua Jalur</option>
                   <option value="Reguler">Reguler</option>
@@ -4204,7 +4309,7 @@ export default function AdminCMSDashboardPage() {
                 <select
                   value={statusBayarFilter}
                   onChange={(e) => setStatusBayarFilter(e.target.value)}
-                  className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:border-[#0d3830]"
+                  className="w-full sm:w-auto px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:border-[#0d3830]"
                 >
                   <option value="">Semua Status Pembayaran</option>
                   <option value="diterima">Lunas &amp; Sah</option>
@@ -4216,7 +4321,7 @@ export default function AdminCMSDashboardPage() {
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:border-[#0d3830]"
+                  className="w-full sm:w-auto px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:border-[#0d3830]"
                 >
                   <option value="">Semua Status Pendaftaran</option>
                   <option value="akun_terdaftar">Akun Terdaftar</option>
@@ -4226,7 +4331,6 @@ export default function AdminCMSDashboardPage() {
                   <option value="belum_lengkap">Belum Lengkap / Perlu Revisi</option>
                   <option value="mengikuti_ujian">Tahap Wawancara / Ujian</option>
                   <option value="lolos_seleksi">Lolos Seleksi (Diterima)</option>
-                  <option value="daftar_ulang">Daftar Ulang (Mhs Aktif)</option>
                   <option value="tidak_lolos">Tidak Lolos</option>
                   <option value="kadaluarsa">Kadaluarsa</option>
                 </select>
@@ -4271,7 +4375,7 @@ export default function AdminCMSDashboardPage() {
                     setStatusFilter("");
                     loadPendaftars(1);
                   }}
-                  className={`px-3.5 py-1.5 rounded-xl border transition cursor-pointer ${statusFilter === ""
+                  className={`px-3.5 py-1.5 rounded-xl border transition cursor-pointer whitespace-nowrap flex-shrink-0 ${statusFilter === ""
                       ? "bg-[#0d3830] text-white border-[#0d3830]"
                       : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
                     }`}
@@ -4284,7 +4388,7 @@ export default function AdminCMSDashboardPage() {
                     setStatusFilter("menunggu_verifikasi");
                     loadPendaftars(1);
                   }}
-                  className={`px-3.5 py-1.5 rounded-xl border transition cursor-pointer flex items-center gap-1.5 ${statusFilter === "menunggu_verifikasi"
+                  className={`px-3.5 py-1.5 rounded-xl border transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 ${statusFilter === "menunggu_verifikasi"
                       ? "bg-amber-50 text-amber-900 border-amber-300 ring-1 ring-amber-200"
                       : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                     }`}
@@ -4298,7 +4402,7 @@ export default function AdminCMSDashboardPage() {
                     setStatusFilter("berkas_diverifikasi");
                     loadPendaftars(1);
                   }}
-                  className={`px-3.5 py-1.5 rounded-xl border transition cursor-pointer flex items-center gap-1.5 ${statusFilter === "berkas_diverifikasi"
+                  className={`px-3.5 py-1.5 rounded-xl border transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 ${statusFilter === "berkas_diverifikasi"
                       ? "bg-emerald-50 text-[#0d3830] border-emerald-300 ring-1 ring-emerald-200"
                       : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                     }`}
@@ -4312,7 +4416,7 @@ export default function AdminCMSDashboardPage() {
                     setStatusFilter("belum_lengkap");
                     loadPendaftars(1);
                   }}
-                  className={`px-3.5 py-1.5 rounded-xl border transition cursor-pointer flex items-center gap-1.5 ${statusFilter === "belum_lengkap"
+                  className={`px-3.5 py-1.5 rounded-xl border transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 ${statusFilter === "belum_lengkap"
                       ? "bg-rose-50 text-rose-900 border-rose-300 ring-1 ring-rose-200"
                       : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                     }`}
@@ -4645,6 +4749,23 @@ export default function AdminCMSDashboardPage() {
                       <Download className="w-4 h-4 text-emerald-300" />
                       <span>{isDownloadingExport ? "Mengunduh..." : "Unduh File Excel (.csv)"}</span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const params = new URLSearchParams();
+                        if (exportProdiFilter) params.set("prodi_id", exportProdiFilter);
+                        if (exportGelombangFilter) params.set("gelombang_id", exportGelombangFilter);
+                        if (exportStatusFilter) params.set("status", exportStatusFilter);
+                        if (exportStatusBayarFilter) params.set("status_bayar", exportStatusBayarFilter);
+                        window.open(`/admincms/cetak?${params.toString()}`, "_blank");
+                      }}
+                      disabled={exportApplicants.length === 0}
+                      className="px-5 py-2.5 bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <Printer className="w-4 h-4 text-rose-200" />
+                      <span>Cetak / Ekspor PDF (Kop Surat)</span>
+                    </button>
                   </div>
                 </div>
 
@@ -4709,7 +4830,6 @@ export default function AdminCMSDashboardPage() {
                         <option value="ditolak_perlu_perbaikan">Perlu Perbaikan</option>
                         <option value="mengikuti_ujian">Mengikuti Ujian / Wawancara</option>
                         <option value="lolos_seleksi">Lolos Seleksi (Diterima)</option>
-                        <option value="daftar_ulang">Daftar Ulang (Mahasiswa Aktif)</option>
                         <option value="tidak_lolos">Tidak Lolos</option>
                         <option value="kadaluarsa">Kadaluarsa</option>
                       </select>
@@ -5889,6 +6009,17 @@ export default function AdminCMSDashboardPage() {
                       }
                     }
 
+                    let peminatanCount = 0;
+                    if (Array.isArray(prodi.bidang_peminatan)) {
+                      peminatanCount = prodi.bidang_peminatan.length;
+                    } else if (typeof prodi.bidang_peminatan === "string" && prodi.bidang_peminatan) {
+                      try {
+                        peminatanCount = JSON.parse(prodi.bidang_peminatan).length;
+                      } catch {
+                        peminatanCount = prodi.bidang_peminatan.split(/[\n,]+/).filter(Boolean).length;
+                      }
+                    }
+
                     return (
                       <div
                         key={prodi.id}
@@ -5917,14 +6048,18 @@ export default function AdminCMSDashboardPage() {
                           </p>
 
                           {/* Quick Summary Pill Box */}
-                          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-[11px]">
+                          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-[11px]">
                             <div className="bg-slate-50 p-2 rounded-lg border border-slate-200/80">
-                              <span className="text-slate-400 block text-[10px]">Profil Lulusan:</span>
-                              <strong className="text-slate-800 font-bold">{profilCount} Prospek Karir</strong>
+                              <span className="text-slate-400 block text-[10px]">Profil:</span>
+                              <strong className="text-slate-800 font-bold">{profilCount} Karir</strong>
                             </div>
                             <div className="bg-slate-50 p-2 rounded-lg border border-slate-200/80">
-                              <span className="text-slate-400 block text-[10px]">Capaian Belajar:</span>
-                              <strong className="text-slate-800 font-bold">{capaianCount} Keunggulan</strong>
+                              <span className="text-slate-400 block text-[10px]">Capaian:</span>
+                              <strong className="text-slate-800 font-bold">{capaianCount} Aspek</strong>
+                            </div>
+                            <div className="bg-emerald-50/70 p-2 rounded-lg border border-emerald-200/70">
+                              <span className="text-emerald-800 block text-[10px]">Peminatan:</span>
+                              <strong className="text-emerald-900 font-bold">{peminatanCount} Utama</strong>
                             </div>
                           </div>
                         </div>
@@ -6200,7 +6335,6 @@ export default function AdminCMSDashboardPage() {
                       <option value="berkas_diverifikasi">Berkas Sah (Siap Seleksi)</option>
                       <option value="mengikuti_ujian">Tahap Wawancara</option>
                       <option value="lolos_seleksi">Lolos Seleksi (Diterima)</option>
-                      <option value="daftar_ulang">Daftar Ulang (Mahasiswa Aktif)</option>
                       <option value="tidak_lolos">Tidak Lolos</option>
                     </select>
 
@@ -6266,8 +6400,7 @@ export default function AdminCMSDashboardPage() {
                           </tr>
                         ) : (
                           seleksiApplicants.map((p) => {
-                            const isLolos = p.status_pendaftaran === "lolos_seleksi";
-                            const isDaftarUlang = p.status_pendaftaran === "daftar_ulang";
+                            const isLolos = p.status_pendaftaran === "lolos_seleksi" || p.status_pendaftaran === "daftar_ulang";
                             const isUjian = p.status_pendaftaran === "mengikuti_ujian";
                             const isTidakLolos = p.status_pendaftaran === "tidak_lolos";
                             const isSiap = p.status_pendaftaran === "berkas_diverifikasi";
@@ -6324,36 +6457,32 @@ export default function AdminCMSDashboardPage() {
                                   <span
                                     className={`px-3 py-1 rounded-full text-[11px] font-extrabold inline-block border ${isLolos
                                         ? "bg-emerald-100 text-[#0d3830] border-emerald-300"
-                                        : isDaftarUlang
-                                          ? "bg-[#0d3830] text-emerald-100 border-[#0d3830]"
-                                          : isUjian
-                                            ? "bg-blue-100 text-blue-900 border-blue-300"
-                                            : isTidakLolos
-                                              ? "bg-rose-100 text-rose-900 border-rose-300"
-                                              : isSiap
-                                                ? "bg-amber-100 text-amber-900 border-amber-300"
-                                                : "bg-slate-100 text-slate-700 border-slate-300"
+                                        : isUjian
+                                          ? "bg-blue-100 text-blue-900 border-blue-300"
+                                          : isTidakLolos
+                                            ? "bg-rose-100 text-rose-900 border-rose-300"
+                                            : isSiap
+                                              ? "bg-amber-100 text-amber-900 border-amber-300"
+                                              : "bg-slate-100 text-slate-700 border-slate-300"
                                       }`}
                                   >
                                     {isLolos
                                       ? "Lolos Seleksi (Diterima)"
-                                      : isDaftarUlang
-                                        ? "Daftar Ulang (Mhs Aktif)"
-                                        : isUjian
-                                          ? "Tahap Wawancara"
-                                          : isTidakLolos
-                                            ? "Tidak Lolos"
-                                            : isSiap
-                                              ? "Berkas Sah (Siap Seleksi)"
-                                              : p.status_pendaftaran}
+                                      : isUjian
+                                        ? "Tahap Wawancara"
+                                        : isTidakLolos
+                                          ? "Tidak Lolos"
+                                          : isSiap
+                                            ? "Berkas Sah (Siap Seleksi)"
+                                            : p.status_pendaftaran}
                                   </span>
                                 </td>
                                 <td className="p-3.5 max-w-[200px]">
                                   <p
                                     className="text-[11px] text-slate-600 line-clamp-2 italic"
-                                    title={p.catatan_seleksi || p.catatan_revisi || ""}
+                                    title={p.catatan_seleksi || ""}
                                   >
-                                    {p.catatan_seleksi || p.catatan_revisi || "Belum ada catatan panitia"}
+                                    {p.catatan_seleksi || "Belum ada catatan panitia"}
                                   </p>
                                 </td>
                                 <td className="p-3.5 text-center">
@@ -6392,14 +6521,24 @@ export default function AdminCMSDashboardPage() {
                       Integrasi dan pelaporan data calon mahasiswa baru sesuai standar Education Management Information System (EMIS 4.0).
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleDownloadExport}
-                    className="px-5 py-2.5 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer self-start sm:self-auto"
-                  >
-                    <Download className="w-4 h-4 text-emerald-300" />
-                    <span>Unduh Rekap Format EMIS (.csv)</span>
-                  </button>
+                  <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={handleDownloadExport}
+                      className="px-5 py-2.5 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 text-emerald-300" />
+                      <span>Unduh Rekap Format EMIS (.csv)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.open("/admincms/cetak", "_blank")}
+                      className="px-5 py-2.5 bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
+                    >
+                      <Printer className="w-4 h-4 text-rose-200" />
+                      <span>Cetak / Ekspor PDF</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
@@ -7904,18 +8043,7 @@ export default function AdminCMSDashboardPage() {
                 <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
                   <div className="flex items-center gap-3">
                     <div className="w-12 h-12 rounded-2xl bg-[#0d3830] text-emerald-300 font-extrabold text-base flex items-center justify-center flex-shrink-0 shadow-inner overflow-hidden border border-emerald-300/30">
-                      {selectedPendaftar.foto_profil ? (
-                        <Image
-                          src={getFileUrl(selectedPendaftar.foto_profil)}
-                          alt={getUserName(selectedPendaftar)}
-                          width={48}
-                          height={48}
-                          unoptimized
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        getUserName(selectedPendaftar).slice(0, 2).toUpperCase()
-                      )}
+                      {getUserName(selectedPendaftar).slice(0, 2).toUpperCase()}
                     </div>
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
@@ -8073,15 +8201,14 @@ export default function AdminCMSDashboardPage() {
                           {/* Action Buttons for Document */}
                           {berkasItem ? (
                             <div className="flex items-center gap-2 flex-shrink-0">
-                              <a
-                                href={getFileUrl(berkasItem.file_path)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-xs transition flex items-center gap-1.5"
+                              <button
+                                type="button"
+                                onClick={() => openProtectedBerkas(berkasItem.id)}
+                                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
                                 <span>Lihat File</span>
-                              </a>
+                              </button>
 
                               <button
                                 type="button"
@@ -8143,7 +8270,7 @@ export default function AdminCMSDashboardPage() {
                   </h4>
 
                   {Array.isArray(selectedPendaftar.pembayaran) && selectedPendaftar.pembayaran.length > 0 ? (
-                    selectedPendaftar.pembayaran.map((pembayaran: any) => (
+                    [...selectedPendaftar.pembayaran].slice(-1).map((pembayaran: any) => (
                       <div key={pembayaran.id} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
@@ -8235,13 +8362,9 @@ export default function AdminCMSDashboardPage() {
                         {getStatusPendaftaranBadge(selectedPendaftar.status_pendaftaran)}
                       </div>
 
-                      {selectedPendaftar.status_pendaftaran === "lolos_seleksi" ? (
+                      {selectedPendaftar.status_pendaftaran === "lolos_seleksi" || selectedPendaftar.status_pendaftaran === "daftar_ulang" ? (
                         <p className="text-[11px] text-emerald-800 bg-emerald-50/80 p-2.5 rounded-xl border border-emerald-200">
-                          Calon mahasiswa telah dinyatakan <strong>Lolos Seleksi (Diterima)</strong> pada program studi pilihan. Menunggu proses her-registrasi / daftar ulang.
-                        </p>
-                      ) : selectedPendaftar.status_pendaftaran === "daftar_ulang" ? (
-                        <p className="text-[11px] text-white bg-[#0d3830] p-2.5 rounded-xl border border-[#0d3830]">
-                          Calon mahasiswa telah menyelesaikan her-registrasi dan <strong>resmi menjadi Mahasiswa Baru</strong> STAI Cendekia Insani Situbondo.
+                          Calon mahasiswa telah dinyatakan <strong>Lolos Seleksi (Diterima)</strong> pada program studi pilihan dan diarahkan untuk mencetak Bukti Kelulusan serta menghubungi Sekretariat PMB Kampus.
                         </p>
                       ) : selectedPendaftar.status_pendaftaran === "mengikuti_ujian" ? (
                         <p className="text-[11px] text-blue-800 bg-blue-50/80 p-2.5 rounded-xl border border-blue-200">
@@ -8319,6 +8442,7 @@ export default function AdminCMSDashboardPage() {
                   <button
                     type="button"
                     onClick={() => {
+                      setIsSeleksiConfirmOpen(false);
                       setIsSeleksiModalOpen(false);
                       setSelectedForSeleksi(null);
                     }}
@@ -8519,16 +8643,15 @@ export default function AdminCMSDashboardPage() {
                                   {b.file_name}
                                 </span>
                               </div>
-                              {b.file_path ? (
-                                <a
-                                  href={getFileUrl(b.file_path)}
-                                  target="_blank"
-                                  rel="noreferrer"
+                              {b.file_path && b.id ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openProtectedBerkas(b.id)}
                                   className="inline-flex items-center gap-1 text-[10px] font-bold text-[#0d3830] hover:text-[#165349] bg-emerald-50 hover:bg-emerald-100 px-2 py-1 rounded-lg border border-emerald-200 transition flex-shrink-0 cursor-pointer"
                                 >
                                   <span>Buka</span>
                                   <ExternalLink className="w-3 h-3" />
-                                </a>
+                                </button>
                               ) : (
                                 <span className="text-[10px] text-slate-400 italic">Tanpa file</span>
                               )}
@@ -8545,17 +8668,17 @@ export default function AdminCMSDashboardPage() {
                 </div>
 
                 {/* Form Penetapan Keputusan Hasil Seleksi */}
-                <form onSubmit={handleSubmitSeleksi} className="space-y-4 pt-1">
+                <form onSubmit={handlePreSubmitSeleksi} className="space-y-4 pt-1">
                   {/* Status Selection Cards */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-bold text-slate-800 block">
                         Penetapan Keputusan Hasil Seleksi <span className="text-rose-600">*</span>
                       </label>
-                      <span className="text-[11px] text-slate-400">Pilih salah satu status</span>
+                      <span className="text-[11px] text-slate-400">Pilih hasil seleksi (catatan terisi otomatis)</span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       {/* 1. Lolos Seleksi */}
                       <button
                         type="button"
@@ -8563,6 +8686,7 @@ export default function AdminCMSDashboardPage() {
                           setSeleksiForm({
                             ...seleksiForm,
                             status: "lolos_seleksi",
+                            catatan: getDefaultSeleksiNote("lolos_seleksi"),
                           });
                         }}
                         className={`p-3.5 rounded-2xl border text-left transition flex flex-col justify-between cursor-pointer ${seleksiForm.status === "lolos_seleksi"
@@ -8580,7 +8704,7 @@ export default function AdminCMSDashboardPage() {
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 leading-tight">
-                          Calon mahasiswa resmi diterima dan berhak daftar ulang.
+                          Calon mahasiswa resmi diterima dan diarahkan menghubungi Sekretariat PMB.
                         </p>
                       </button>
 
@@ -8591,6 +8715,7 @@ export default function AdminCMSDashboardPage() {
                           setSeleksiForm({
                             ...seleksiForm,
                             status: "mengikuti_ujian",
+                            catatan: getDefaultSeleksiNote("mengikuti_ujian"),
                           });
                         }}
                         className={`p-3.5 rounded-2xl border text-left transition flex flex-col justify-between cursor-pointer ${seleksiForm.status === "mengikuti_ujian"
@@ -8604,49 +8729,22 @@ export default function AdminCMSDashboardPage() {
                             Jadwalkan Wawancara
                           </span>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
-                            Wawancara
+                            Tes / Wawancara
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 leading-tight">
-                          Wawancara offline / di luar sistem. Tulis jadwal pada catatan di bawah.
+                          Lanjut tahap tes / wawancara. Sesuaikan detail jadwal &amp; kontak di catatan bawah.
                         </p>
                       </button>
 
-                      {/* 3. Daftar Ulang (Mahasiswa Aktif) */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSeleksiForm({
-                            ...seleksiForm,
-                            status: "daftar_ulang",
-                          });
-                        }}
-                        className={`p-3.5 rounded-2xl border text-left transition flex flex-col justify-between cursor-pointer ${seleksiForm.status === "daftar_ulang"
-                            ? "bg-[#0d3830] border-[#0d3830] text-white ring-2 ring-emerald-500/30 shadow-xs"
-                            : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                          }`}
-                      >
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className={`text-xs font-extrabold flex items-center gap-1.5 ${seleksiForm.status === "daftar_ulang" ? "text-white" : "text-[#0d3830]"}`}>
-                            <CheckCircle2 className={`w-4 h-4 ${seleksiForm.status === "daftar_ulang" ? "text-emerald-400" : "text-emerald-700"}`} />
-                            Daftar Ulang
-                          </span>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${seleksiForm.status === "daftar_ulang" ? "bg-emerald-800 text-emerald-100" : "bg-emerald-100 text-emerald-800"}`}>
-                            Mhs Aktif
-                          </span>
-                        </div>
-                        <p className={`text-[11px] leading-tight ${seleksiForm.status === "daftar_ulang" ? "text-emerald-200" : "text-slate-600"}`}>
-                          Telah menyelesaikan her-registrasi dan resmi menjadi Mahasiswa Baru.
-                        </p>
-                      </button>
-
-                      {/* 4. Tidak Lolos */}
+                      {/* 3. Tidak Lolos */}
                       <button
                         type="button"
                         onClick={() => {
                           setSeleksiForm({
                             ...seleksiForm,
                             status: "tidak_lolos",
+                            catatan: getDefaultSeleksiNote("tidak_lolos"),
                           });
                         }}
                         className={`p-3.5 rounded-2xl border text-left transition flex flex-col justify-between cursor-pointer ${seleksiForm.status === "tidak_lolos"
@@ -8670,116 +8768,98 @@ export default function AdminCMSDashboardPage() {
                     </div>
                   </div>
 
-                  {/* Catatan / Pesan Pengumuman Panitia dengan Quick Templates */}
+                  {/* Catatan / Pesan Pengumuman Panitia (Auto-filled on Selection) */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
-                        <MessageSquare className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Catatan &amp; Pengumuman untuk Mahasiswa</span>
-                      </label>
-                      <div className="flex items-center gap-1 flex-wrap">
-                        <span className="text-[10px] text-slate-400 mr-1 hidden sm:inline">Template:</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSeleksiForm({
-                              ...seleksiForm,
-                              catatan:
-                                "Selamat! Anda dinyatakan Lolos Seleksi Penerimaan Mahasiswa Baru STAI Cendekia Insani Situbondo Tahun Akademik 2026/2027. Silakan segera melakukan daftar ulang di kampus atau melalui portal.",
-                            })
-                          }
-                          className="text-[10px] px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition cursor-pointer"
-                        >
-                          Lolos
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSeleksiForm({
-                              ...seleksiForm,
-                              catatan:
-                                "Selamat Datang Mahasiswa Baru! Berkas daftar ulang her-registrasi Anda telah sah dan diverifikasi. Anda resmi terdaftar sebagai Mahasiswa Baru STAI Cendekia Insani Situbondo.",
-                            })
-                          }
-                          className="text-[10px] px-2 py-0.5 rounded bg-[#0d3830] hover:bg-emerald-900 text-white transition cursor-pointer"
-                        >
-                          Daftar Ulang Sah
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSeleksiForm({
-                              ...seleksiForm,
-                              catatan:
-                                "Yth. Calon Mahasiswa, Anda dijadwalkan mengikuti sesi wawancara tatap muka di Kampus STAI Cendekia Insani Situbondo pada [Hari, Tanggal, Jam]. Harap membawa berkas fisik asli.",
-                            })
-                          }
-                          className="text-[10px] px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 transition cursor-pointer"
-                        >
-                          Wawancara Kampus
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSeleksiForm({
-                              ...seleksiForm,
-                              catatan:
-                                "Yth. Calon Mahasiswa, Anda dijadwalkan mengikuti sesi wawancara via WhatsApp / Telepon oleh panitia seleksi. Harap pastikan nomor HP Anda aktif.",
-                            })
-                          }
-                          className="text-[10px] px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 transition cursor-pointer"
-                        >
-                          Wawancara WA/Online
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSeleksiForm({
-                              ...seleksiForm,
-                              catatan:
-                                "Mohon maaf, Anda belum memenuhi kualifikasi seleksi penerimaan mahasiswa baru STAI Cendekia Insani Situbondo pada periode ini. Tetap semangat!",
-                            })
-                          }
-                          className="text-[10px] px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition cursor-pointer"
-                        >
-                          Tidak Lolos
-                        </button>
-                      </div>
-                    </div>
+                    <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Catatan &amp; Arahan untuk Calon Mahasiswa *</span>
+                    </label>
 
                     <textarea
                       rows={3}
                       value={seleksiForm.catatan}
                       onChange={(e) => setSeleksiForm({ ...seleksiForm, catatan: e.target.value })}
-                      placeholder="Masukkan catatan keputusan hasil seleksi atau instruksi jadwal wawancara untuk calon mahasiswa..."
+                      placeholder="Catatan keputusan hasil seleksi atau instruksi jadwal wawancara untuk calon mahasiswa..."
                       className="w-full p-3 bg-white border border-slate-300 rounded-xl text-xs focus:outline-none focus:border-[#0d3830] transition leading-relaxed"
                     />
                     <p className="text-[10px] text-slate-400">
-                      * Pesan ini akan otomatis tampil di dashboard portal calon mahasiswa.
+                      * Catatan otomatis terisi saat memilih status di atas dan dapat langsung Anda sesuaikan sebelum menekan Simpan Keputusan.
                     </p>
                   </div>
 
-                  {/* Actions */}
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsSeleksiModalOpen(false);
-                        setSelectedForSeleksi(null);
-                      }}
-                      className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isProcessing}
-                      className="px-5 py-2 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs rounded-xl transition cursor-pointer disabled:opacity-75 flex items-center gap-1.5 shadow-sm"
-                    >
-                      <Award className="w-4 h-4 text-amber-300" />
-                      <span>{isProcessing ? "Menyimpan..." : "Simpan Keputusan"}</span>
-                    </button>
-                  </div>
+                  {/* Warning Konfirmasi Sebelum Fix Keputusan */}
+                  {isSeleksiConfirmOpen ? (
+                    <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl space-y-3 animate-fadeIn">
+                      <div className="flex items-start gap-2.5">
+                        <AlertCircle className="w-5 h-5 text-amber-700 flex-shrink-0 mt-0.5" />
+                        <div className="space-y-1 text-xs">
+                          <h5 className="font-extrabold text-amber-950 text-sm">
+                            Konfirmasi Penetapan Keputusan Seleksi
+                          </h5>
+                          <p className="text-amber-900">
+                            Apakah keputusan hasil seleksi dan catatan di atas sudah benar / sesuai? Setelah dikonfirmasi, keputusan akan langsung ditetapkan dan tampil di portal calon mahasiswa.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="bg-white/90 border border-amber-200 rounded-xl p-3 text-xs space-y-1">
+                        <p className="font-bold text-slate-800">
+                          Status Dipilih:{" "}
+                          <span className="text-[#0d3830]">
+                            {seleksiForm.status === "lolos_seleksi"
+                              ? "Lolos Seleksi (Diterima)"
+                              : seleksiForm.status === "mengikuti_ujian"
+                              ? "Jadwalkan Tes / Wawancara"
+                              : "Tidak Lolos"}
+                          </span>
+                        </p>
+                        <p className="text-slate-600 italic leading-relaxed">
+                          &ldquo;{seleksiForm.catatan}&rdquo;
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={isProcessing}
+                          onClick={() => setIsSeleksiConfirmOpen(false)}
+                          className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs rounded-xl transition cursor-pointer"
+                        >
+                          Belum, Kembali Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isProcessing}
+                          onClick={handleConfirmSubmitSeleksi}
+                          className="px-5 py-2 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs rounded-xl transition cursor-pointer disabled:opacity-75 flex items-center gap-1.5 shadow-sm"
+                        >
+                          <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+                          <span>{isProcessing ? "Menyimpan..." : "Ya, Sudah Sesuai & Tetapkan Keputusan"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Actions */
+                    <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSeleksiConfirmOpen(false);
+                          setIsSeleksiModalOpen(false);
+                          setSelectedForSeleksi(null);
+                        }}
+                        className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isProcessing}
+                        className="px-5 py-2 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs rounded-xl transition cursor-pointer disabled:opacity-75 flex items-center gap-1.5 shadow-sm"
+                      >
+                        <Award className="w-4 h-4 text-amber-300" />
+                        <span>Simpan Keputusan</span>
+                      </button>
+                    </div>
+                  )}
                 </form>
               </div>
             </div>
@@ -9446,6 +9526,19 @@ export default function AdminCMSDashboardPage() {
                       </span>
                     )}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setProdiModalTab("peminatan")}
+                    className={`px-3 py-2 font-bold rounded-xl transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${prodiModalTab === "peminatan"
+                        ? "bg-[#0d3830] text-white shadow-xs"
+                        : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                  >
+                    <span>5. Bidang Peminatan</span>
+                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-100 text-[#0d3830] font-mono font-bold">
+                      {(prodiForm.bidang_peminatan || []).length}
+                    </span>
+                  </button>
                 </div>
 
                 <form onSubmit={isEditProdiOpen ? handleUpdateProdi : handleCreateProdi} className="space-y-4">
@@ -9884,6 +9977,81 @@ export default function AdminCMSDashboardPage() {
                     </div>
                   )}
 
+                  {/* TAB 5: BIDANG PEMINATAN UTAMA (PAK SUBHAN POIN 4 - DINAMIS) */}
+                  {prodiModalTab === "peminatan" && (
+                    <div className="space-y-4 animate-fadeIn">
+                      <div className="p-4 bg-emerald-50/70 rounded-2xl border border-emerald-200/80 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-black text-[#0d3830] uppercase tracking-wider block">
+                            Bidang Peminatan Utama Mahasiswa
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleAddPeminatanItem}
+                            className="px-3 py-1.5 bg-[#0d3830] hover:bg-[#165349] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Tambah Peminatan</span>
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-slate-600">
+                          Bidang peminatan ini akan tampil sebagai tag interaktif dinamis pada kartu program studi di homepage PMB.
+                        </p>
+                      </div>
+
+                      <div className="space-y-3">
+                        {(prodiForm.bidang_peminatan || []).map((pem: any, idx: number) => (
+                          <div key={idx} className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-bold text-slate-700">Peminatan #{idx + 1}</span>
+                              {(prodiForm.bidang_peminatan || []).length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePeminatanItem(idx)}
+                                  className="text-rose-600 hover:text-rose-800 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Hapus</span>
+                                </button>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <input
+                                type="text"
+                                placeholder="Nama Bidang Peminatan (Contoh: Manajemen Madrasah)"
+                                value={pem.nama || ""}
+                                onChange={(e) => handlePeminatanItemChange(idx, "nama", e.target.value)}
+                                className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:border-[#0d3830]"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Deskripsi Singkat / Prospek Karir (Opsional)"
+                                value={pem.deskripsi || ""}
+                                onChange={(e) => handlePeminatanItemChange(idx, "deskripsi", e.target.value)}
+                                className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs focus:outline-none focus:border-[#0d3830]"
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Live Preview on Homepage */}
+                      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                          Pratinjau Tag di Homepage:
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(prodiForm.bidang_peminatan || []).filter((p: any) => p.nama.trim()).map((pem: any, pIdx: number) => (
+                            <span key={pIdx} className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white px-2.5 py-1 rounded-md border border-slate-200 shadow-2xs">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                              {pem.nama}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Modal Footer Controls */}
                   <div className="flex items-center justify-between pt-4 border-t border-slate-100">
                     <button
@@ -9899,13 +10067,14 @@ export default function AdminCMSDashboardPage() {
                     </button>
 
                     <div className="flex items-center gap-2">
-                      {prodiModalTab !== "gelar" && (
+                      {prodiModalTab !== "peminatan" && (
                         <button
                           type="button"
                           onClick={() => {
                             if (prodiModalTab === "dasar") setProdiModalTab("profil");
                             else if (prodiModalTab === "profil") setProdiModalTab("capaian");
                             else if (prodiModalTab === "capaian") setProdiModalTab("gelar");
+                            else if (prodiModalTab === "gelar") setProdiModalTab("peminatan");
                           }}
                           className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition cursor-pointer"
                         >

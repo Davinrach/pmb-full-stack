@@ -94,8 +94,8 @@ export default function LoginModal({
       });
 
       if (res.data && res.data.token) {
-        authStorage.setToken(res.data.token);
-        authStorage.setUser(res.data.user);
+        authStorage.setToken(res.data.token, rememberMe);
+        authStorage.setUser(res.data.user, rememberMe);
 
         // Simpan / perbarui identitas jika opsi "Ingat saya" aktif
         if (typeof window !== "undefined") {

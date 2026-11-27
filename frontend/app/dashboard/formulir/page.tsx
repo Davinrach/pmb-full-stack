@@ -24,7 +24,7 @@ import {
   Calendar,
   Sparkles,
 } from "lucide-react";
-import { api, authStorage } from "@/lib/api";
+import { api, authStorage, openProtectedBerkas } from "@/lib/api";
 
 const PEKERJAAN_OPTIONS = [
   "Tidak Bekerja",
@@ -194,6 +194,12 @@ function FormulirPendaftaranContent() {
 
       if (meRes.data && meRes.data.pendaftar) {
         const p = meRes.data.pendaftar;
+        const u = meRes.data.user || (typeof window !== "undefined" ? authStorage.getUser() : null);
+        if (u) {
+          p.user = { ...(u || {}), ...(p.user || {}) };
+          if (u.nama_lengkap) p.user.nama_lengkap = u.nama_lengkap;
+          if (u.nik && !u.nik.startsWith("v1:")) p.user.nik = u.nik;
+        }
         setPendaftar(p);
 
         // Populate form states
@@ -268,9 +274,25 @@ function FormulirPendaftaranContent() {
           });
         } else {
           setProdiGelombang({
-            program_studi_id: availableProdis[0]?.id || 1,
+            program_studi_id: 0,
             gelombang_id: defaultActiveWave?.id || 1,
           });
+        }
+
+        // Jika ada permintaan revisi berkas dari panitia, otomatis arahkan awal ke Step 5 (Upload Berkas)
+        const isRevisionStatus =
+          p.status_pendaftaran === "belum_lengkap" ||
+          p.status_pendaftaran === "ditolak_perlu_perbaikan";
+        const isRevisi = Boolean(
+          p.berkas?.some((b: any) => b.status_verifikasi === "invalid") ||
+          (isRevisionStatus && p.catatan_revisi && p.catatan_revisi.trim() !== "")
+        );
+        const stepParam = searchParams.get("step");
+        if (stepParam) {
+          const s = parseInt(stepParam);
+          if (!isNaN(s) && s >= 1 && s <= 6) setCurrentStep(s);
+        } else if (isRevisi) {
+          setCurrentStep(5);
         }
       } else {
         const jalurParam = searchParams.get("jalur");
@@ -278,7 +300,7 @@ function FormulirPendaftaranContent() {
           setJalurPendaftaran("KIP-Kuliah");
         }
         setProdiGelombang({
-          program_studi_id: availableProdis[0]?.id || 1,
+          program_studi_id: 0,
           gelombang_id: defaultActiveWave?.id || 1,
         });
       }
@@ -366,6 +388,7 @@ function FormulirPendaftaranContent() {
         setPendaftar((prev: any) => ({
           ...prev,
           ...res.data,
+          user: prev?.user || res.data?.user || (typeof window !== "undefined" ? authStorage.getUser() : null),
           program_studi_id: Number(prodiGelombang.program_studi_id),
           gelombang_id: Number(prodiGelombang.gelombang_id),
           jalur_pendaftaran: jalurPendaftaran,
@@ -409,7 +432,7 @@ function FormulirPendaftaranContent() {
 
   const isStep4Valid = () => {
     return Boolean(
-      prodiGelombang.program_studi_id &&
+      (pendaftar?.program_studi_id || prodiGelombang.program_studi_id > 0) &&
       prodiGelombang.gelombang_id &&
       jalurPendaftaran
     );
@@ -419,13 +442,29 @@ function FormulirPendaftaranContent() {
     const berkasArr = pendaftar?.berkas || [];
     const map: Record<string, boolean> = {};
     berkasArr.forEach((b: any) => {
-      if (b.jenis_dokumen) map[b.jenis_dokumen.toLowerCase()] = true;
+      // Berkas berstatus invalid tidak dianggap valid untuk submit
+      if (b.jenis_dokumen && b.status_verifikasi !== "invalid") {
+        map[b.jenis_dokumen.toLowerCase()] = true;
+      }
     });
     const mandatoryBase = map["kk"] && map["ktp"] && map["ijazah"] && map["foto"];
     if (jalurPendaftaran === "KIP-Kuliah") {
       return Boolean(mandatoryBase && map["kip"]);
     }
     return Boolean(mandatoryBase);
+  };
+
+  // Deteksi apakah pendaftar memiliki berkas yang berstatus invalid dari panitia
+  const hasRevisiBerkas = Boolean(
+    pendaftar?.berkas?.some((b: any) => b.status_verifikasi === "invalid")
+  );
+
+  const isBerkasNeedRevision = (jenis: string) => {
+    const b = getUploadedBerkas(jenis);
+    if (b) {
+      return b.status_verifikasi === "invalid";
+    }
+    return false;
   };
 
   const isStepValid = (stepId: number) => {
@@ -440,7 +479,20 @@ function FormulirPendaftaranContent() {
     }
   };
 
+  const isLocked = Boolean(
+    !hasRevisiBerkas &&
+    (pendaftar?.is_locked ||
+      (pendaftar?.status_pendaftaran &&
+        pendaftar.status_pendaftaran !== "draft" &&
+        pendaftar.status_pendaftaran !== "akun_terdaftar" &&
+        pendaftar.status_pendaftaran !== "belum_lengkap" &&
+        pendaftar.status_pendaftaran !== "ditolak_perlu_perbaikan")) &&
+      pendaftar?.status_pendaftaran !== "ditolak_perlu_perbaikan"
+  );
+
   const canNavigateToStep = (targetStep: number) => {
+    if (isLocked) return true;
+    if (hasRevisiBerkas) return true;
     if (targetStep <= currentStep) return true;
     for (let i = 1; i < targetStep; i++) {
       if (!isStepValid(i)) return false;
@@ -499,7 +551,17 @@ function FormulirPendaftaranContent() {
     try {
       const res = await api.post("/pendaftar/submit");
       alert(`Pendaftaran Berhasil Disubmit!\nNomor Registrasi Anda: ${res.data.nomor_pendaftaran}`);
-      router.push("/dashboard/pembayaran");
+      
+      const hasPayment = Array.isArray(pendaftar?.pembayaran) && pendaftar.pembayaran.some(
+        (pay: any) => pay.status === "diterima" || pay.status === "menunggu_verifikasi"
+      );
+      const isKip = Boolean(pendaftar?.jalur_pendaftaran?.toLowerCase()?.includes("kip"));
+
+      if (res.data.status_pendaftaran === "menunggu_verifikasi" || hasPayment || isKip) {
+        router.push("/dashboard");
+      } else {
+        router.push("/dashboard/pembayaran");
+      }
     } catch (err: any) {
       setErrorMessage(err.message || "Gagal melakukan submit final pendaftaran");
     } finally {
@@ -518,8 +580,6 @@ function FormulirPendaftaranContent() {
     );
   }
 
-  const isLocked = pendaftar?.is_locked;
-
   const getUploadedBerkas = (jenis: string) => {
     return pendaftar?.berkas?.find(
       (b: any) => b.jenis_dokumen.toLowerCase() === jenis.toLowerCase()
@@ -530,22 +590,23 @@ function FormulirPendaftaranContent() {
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900 pb-12">
       {/* Header */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-16 py-2.5 sm:h-18 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <Link
               href="/dashboard"
-              className="p-2 hover:bg-slate-100 rounded-xl text-slate-600 transition flex items-center gap-1.5 text-xs font-bold"
+              className="p-2 hover:bg-slate-100 rounded-xl text-slate-600 transition flex items-center gap-1.5 text-xs font-bold whitespace-nowrap"
             >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Kembali ke Dashboard</span>
+              <ArrowLeft className="w-4 h-4 flex-shrink-0" />
+              <span className="hidden sm:inline">Kembali ke Dashboard</span>
+              <span className="sm:hidden">Dashboard</span>
             </Link>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-shrink-0">
             <span className="text-xs text-slate-500 font-bold hidden sm:inline">
               Formulir PMB Terpadu:
             </span>
-            <span className="text-xs font-extrabold text-[#0d3830] font-mono bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+            <span className="text-[11px] sm:text-xs font-extrabold text-[#0d3830] font-mono bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
               {pendaftar?.nomor_pendaftaran || "Draft Baru"}
             </span>
           </div>
@@ -553,15 +614,87 @@ function FormulirPendaftaranContent() {
       </header>
 
       {/* Main Container */}
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-1 space-y-6">
-        {/* Lock Alert if Submitted */}
-        {isLocked && (
-          <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex items-center gap-3 text-slate-700 text-xs sm:text-sm shadow-2xs">
-            <Lock className="w-5 h-5 flex-shrink-0 text-slate-500" />
-            <p>
-              <strong>Formulir Terkunci:</strong> Anda telah men-submit pendaftaran final dengan Nomor Registrasi{" "}
-              <strong className="font-mono text-slate-900">{pendaftar.nomor_pendaftaran}</strong>. Data tidak dapat diedit lagi kecuali panitia PMB meminta perbaikan berkas.
-            </p>
+      <main className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 w-full flex-1 space-y-5 sm:space-y-6">
+        {/* Prominent Revision Alert from Committee if Revision Requested */}
+        {/* Banner Notifikasi Revisi Berkas (Clean & Minimalis) */}
+        {hasRevisiBerkas && (
+          <div className="bg-amber-50/90 border border-amber-300 rounded-xl p-3.5 sm:p-4 text-xs sm:text-sm text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-start sm:items-center gap-2.5">
+              <AlertCircle className="w-4 h-4 text-amber-700 flex-shrink-0 mt-0.5 sm:mt-0" />
+              <div>
+                <span className="font-bold text-amber-950">Catatan Panitia PMB:</span>{" "}
+                <span className="text-amber-800">{pendaftar?.catatan_revisi || "Silakan perbaiki berkas yang ditandai Perlu Revisi."}</span>
+              </div>
+            </div>
+            {currentStep !== 5 ? (
+              <button
+                type="button"
+                onClick={() => setCurrentStep(5)}
+                className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs flex-shrink-0 cursor-pointer self-start sm:self-auto transition"
+              >
+                Ke Upload Berkas (Step 5)
+              </button>
+            ) : (
+              <span className="text-[11px] font-bold text-amber-900 bg-amber-200/80 px-2.5 py-1 rounded-md border border-amber-300 flex-shrink-0">
+                Tahap 5: Upload Berkas
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Prominent Lock Alert if Submitted */}
+        {isLocked && !hasRevisiBerkas && (
+          <div className="bg-gradient-to-r from-amber-50 via-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-5 shadow-xs text-amber-950 space-y-3.5 animate-fadeIn">
+            <div className="flex items-start gap-3.5">
+              <div className="p-2.5 bg-amber-200 text-amber-900 rounded-xl flex-shrink-0 mt-0.5 shadow-2xs">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div className="flex-1 space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-extrabold text-sm sm:text-base text-amber-950">
+                    Formulir Pendaftaran Telah Dikunci (Sudah Terisi &amp; Terkirim)
+                  </h3>
+                  {pendaftar?.nomor_pendaftaran && (
+                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-amber-200/90 text-amber-900 border border-amber-300">
+                      {pendaftar.nomor_pendaftaran}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs sm:text-sm text-amber-900/90 leading-relaxed">
+                  Anda telah menyelesaikan pengisian data pendaftaran. Seluruh isian formulir dan tombol aksi telah <strong>dinonaktifkan (dikunci)</strong> dan <strong>tidak dapat diedit kembali</strong>, kecuali jika panitia PMB meminta perbaikan berkas atau data pendaftaran (status revisi).
+                </p>
+              </div>
+            </div>
+
+            {/* Quick Action Navigation */}
+            <div className="pt-2 border-t border-amber-200/70 flex flex-wrap items-center justify-between gap-3 text-xs font-bold">
+              <div className="flex items-center gap-2 text-amber-800">
+                <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                <span>Gunakan tab tahapan di atas untuk meninjau kembali ringkasan data yang telah Anda kirimkan.</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/dashboard"
+                  className="px-3.5 py-2 bg-white hover:bg-amber-100/60 text-slate-800 border border-amber-300/80 rounded-xl transition flex items-center gap-1.5 shadow-2xs"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Dashboard</span>
+                </Link>
+                <Link
+                  href="/dashboard/pembayaran"
+                  className="px-3.5 py-2 bg-[#0d3830] hover:bg-[#165349] text-white rounded-xl transition flex items-center gap-1.5 shadow-xs"
+                >
+                  <span>Menu Pembayaran</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+                <Link
+                  href="/dashboard/cetak"
+                  className="px-3.5 py-2 bg-white hover:bg-amber-100/60 text-slate-800 border border-amber-300/80 rounded-xl transition flex items-center gap-1.5 shadow-2xs"
+                >
+                  <span>Cetak Kartu</span>
+                </Link>
+              </div>
+            </div>
           </div>
         )}
 
@@ -573,6 +706,7 @@ function FormulirPendaftaranContent() {
               const isActive = currentStep === s.id;
               const isDone = isStepValid(s.id);
               const isClickable = canNavigateToStep(s.id);
+              const isRevisi = s.id === 5 && hasRevisiBerkas;
 
               return (
                 <button
@@ -587,7 +721,11 @@ function FormulirPendaftaranContent() {
                     }
                   }}
                   className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition flex-1 ${
-                    isActive
+                    isRevisi
+                      ? isActive
+                        ? "bg-amber-500 text-white shadow-xs ring-2 ring-amber-400"
+                        : "bg-amber-100 text-amber-950 border-2 border-amber-400 hover:bg-amber-200/80 cursor-pointer shadow-2xs"
+                      : isActive
                       ? "bg-[#0d3830] text-white shadow-xs"
                       : isDone
                       ? "bg-emerald-50 text-[#0d3830] hover:bg-emerald-100/70 cursor-pointer"
@@ -598,16 +736,31 @@ function FormulirPendaftaranContent() {
                 >
                   <div
                     className={`w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold ${
-                      isActive
+                      isRevisi
+                        ? isActive
+                          ? "bg-white text-amber-600"
+                          : "bg-amber-300 text-amber-950"
+                        : isActive
                         ? "bg-white text-[#0d3830]"
                         : isDone
                         ? "bg-emerald-200 text-[#0d3830]"
                         : "bg-slate-200 text-slate-600"
                     }`}
                   >
-                    {isDone ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : s.id}
+                    {isRevisi ? (
+                      <AlertCircle className="w-3.5 h-3.5" />
+                    ) : isDone ? (
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    ) : (
+                      s.id
+                    )}
                   </div>
                   <span className="truncate">{s.title}</span>
+                  {isRevisi && (
+                    <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${isActive ? "bg-amber-600 text-white border border-amber-400" : "bg-amber-200 text-amber-900 border border-amber-400"}`}>
+                      Revisi
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -631,13 +784,21 @@ function FormulirPendaftaranContent() {
         {/* STEP 1: IDENTITAS MAHASISWA */}
         {currentStep === 1 && (
           <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-6">
-            <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
-                Bagian 1: Identitas Calon Mahasiswa
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Data pribadi mengacu pada Formulir Lembar Penerimaan Mahasiswa Baru &amp; format EMIS.
-              </p>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
+                  Bagian 1: Identitas Calon Mahasiswa
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Data pribadi mengacu pada Formulir Lembar Penerimaan Mahasiswa Baru &amp; format EMIS.
+                </p>
+              </div>
+              {isLocked && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100/90 border border-amber-300 text-amber-900 text-xs font-bold shadow-2xs">
+                  <Lock className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Terkunci (Hanya Baca)</span>
+                </span>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs sm:text-sm">
@@ -748,30 +909,62 @@ function FormulirPendaftaranContent() {
               </div>
             </div>
 
-            <div className="pt-4 flex justify-end">
-              <button
-                type="button"
-                onClick={isLocked ? () => setCurrentStep(2) : saveStep1}
-                disabled={isSaving}
-                className="px-6 py-3 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
-              >
-                <span>{isLocked ? "Lanjut ke Asal Sekolah" : "Simpan & Lanjut"}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            {isLocked ? (
+              <div className="pt-5 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+                <Link
+                  href="/dashboard"
+                  className="px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Kembali ke Dashboard</span>
+                </Link>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200">
+                  <Lock className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                  <span>Formulir Terkunci (Hanya Baca)</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(2)}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Lihat Asal Sekolah</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="pt-4 flex justify-end">
+                <button
+                  type="button"
+                  onClick={saveStep1}
+                  disabled={isSaving}
+                  className="px-6 py-3 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
+                >
+                  <span>Simpan &amp; Lanjut</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
         )}
 
         {/* STEP 2: ASAL SEKOLAH SLTA */}
         {currentStep === 2 && (
           <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-6">
-            <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
-                Bagian 2: Data Asal Sekolah (SLTA)
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Informasi sekolah menengah (SMA / MA / SMK / Pondok Pesantren).
-              </p>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
+                  Bagian 2: Data Asal Sekolah (SLTA)
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Informasi sekolah menengah (SMA / MA / SMK / Pondok Pesantren).
+                </p>
+              </div>
+              {isLocked && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100/90 border border-amber-300 text-amber-900 text-xs font-bold shadow-2xs">
+                  <Lock className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Terkunci (Hanya Baca)</span>
+                </span>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs sm:text-sm">
@@ -842,38 +1035,71 @@ function FormulirPendaftaranContent() {
               </div>
             </div>
 
-            <div className="pt-4 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setCurrentStep(1)}
-                className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Sebelumnya</span>
-              </button>
-              <button
-                type="button"
-                onClick={isLocked ? () => setCurrentStep(3) : saveStep2}
-                disabled={isSaving}
-                className="px-6 py-3 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
-              >
-                <span>{isLocked ? "Lanjut ke Data Orang Tua" : "Simpan & Lanjut"}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            {isLocked ? (
+              <div className="pt-5 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(1)}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Lihat Identitas Diri</span>
+                </button>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200">
+                  <Lock className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                  <span>Formulir Terkunci (Hanya Baca)</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(3)}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Lihat Data Orang Tua</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="pt-4 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(1)}
+                  className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Sebelumnya</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={saveStep2}
+                  disabled={isSaving}
+                  className="px-6 py-3 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
+                >
+                  <span>Simpan &amp; Lanjut</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
         )}
 
         {/* STEP 3: DATA ORANG TUA (AYAH & IBU) & WALI */}
         {currentStep === 3 && (
           <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-8">
-            <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
-                Bagian 3: Data Orang Tua &amp; Wali
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Data Ayah dan Ibu diisi terpisah untuk keperluan sinkronisasi EMIS &amp; Kopertais IV Surabaya.
-              </p>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
+                  Bagian 3: Data Orang Tua &amp; Wali
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Data Ayah dan Ibu diisi terpisah untuk keperluan sinkronisasi EMIS &amp; Kopertais IV Surabaya.
+                </p>
+              </div>
+              {isLocked && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100/90 border border-amber-300 text-amber-900 text-xs font-bold shadow-2xs">
+                  <Lock className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Terkunci (Hanya Baca)</span>
+                </span>
+              )}
             </div>
 
             {/* Data Ayah */}
@@ -1164,38 +1390,71 @@ function FormulirPendaftaranContent() {
               </div>
             </div>
 
-            <div className="pt-4 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setCurrentStep(2)}
-                className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Sebelumnya</span>
-              </button>
-              <button
-                type="button"
-                onClick={isLocked ? () => setCurrentStep(4) : saveStep3}
-                disabled={isSaving}
-                className="px-6 py-3 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
-              >
-                <span>{isLocked ? "Lanjut ke Pilihan Prodi" : "Simpan & Lanjut"}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            {isLocked ? (
+              <div className="pt-5 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(2)}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Lihat Asal Sekolah</span>
+                </button>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200">
+                  <Lock className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                  <span>Formulir Terkunci (Hanya Baca)</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(4)}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Lihat Pilihan Prodi &amp; Gelombang</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="pt-4 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(2)}
+                  className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Sebelumnya</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={saveStep3}
+                  disabled={isSaving}
+                  className="px-6 py-3 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
+                >
+                  <span>Simpan &amp; Lanjut</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
         )}
 
         {/* STEP 4: PILIHAN JALUR, PROGRAM STUDI & GELOMBANG */}
         {currentStep === 4 && (
           <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-8">
-            <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
-                Bagian 4: Pilihan Jalur, Program Studi &amp; Gelombang PMB
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Tentukan jalur pendaftaran, program studi yang diminati, dan gelombang PMB aktif.
-              </p>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
+                  Bagian 4: Pilihan Jalur, Program Studi &amp; Gelombang PMB
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Tentukan jalur pendaftaran, program studi yang diminati, dan gelombang PMB aktif.
+                </p>
+              </div>
+              {isLocked && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100/90 border border-amber-300 text-amber-900 text-xs font-bold shadow-2xs">
+                  <Lock className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Terkunci (Hanya Baca)</span>
+                </span>
+              )}
             </div>
 
             {/* 1. Pilihan Jalur Pendaftaran */}
@@ -1213,11 +1472,11 @@ function FormulirPendaftaranContent() {
                 {/* Card Reguler */}
                 <div
                   onClick={() => !isLocked && setJalurPendaftaran("Reguler")}
-                  className={`p-5 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
+                  className={`p-5 rounded-2xl border-2 transition flex flex-col justify-between ${
                     jalurPendaftaran === "Reguler"
-                      ? "border-[#0d3830] bg-[#e8f8f2]/40 shadow-xs ring-1 ring-[#0d3830]"
+                      ? "border-[#0d3830] bg-white shadow-xs ring-2 ring-[#0d3830]"
                       : "border-slate-200 bg-white hover:border-slate-300"
-                  } ${isLocked ? "cursor-default" : ""}`}
+                  } ${isLocked ? "pointer-events-none opacity-90 cursor-default" : "cursor-pointer"}`}
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -1247,11 +1506,11 @@ function FormulirPendaftaranContent() {
                 {/* Card KIP-Kuliah */}
                 <div
                   onClick={() => !isLocked && setJalurPendaftaran("KIP-Kuliah")}
-                  className={`p-5 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
+                  className={`p-5 rounded-2xl border-2 transition flex flex-col justify-between ${
                     jalurPendaftaran === "KIP-Kuliah"
-                      ? "border-[#0d3830] bg-[#e8f8f2]/40 shadow-xs ring-1 ring-[#0d3830]"
+                      ? "border-[#0d3830] bg-white shadow-xs ring-2 ring-[#0d3830]"
                       : "border-slate-200 bg-white hover:border-slate-300"
-                  } ${isLocked ? "cursor-default" : ""}`}
+                  } ${isLocked ? "pointer-events-none opacity-90 cursor-default" : "cursor-pointer"}`}
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -1294,18 +1553,17 @@ function FormulirPendaftaranContent() {
                     <div
                       key={prodi.id}
                       onClick={() => !isLocked && setProdiGelombang({ ...prodiGelombang, program_studi_id: prodi.id })}
-                      className={`p-5 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
+                      className={`p-5 rounded-2xl border-2 transition flex flex-col justify-between ${
                         isSelected
-                          ? "border-[#0d3830] bg-[#e8f8f2]/40 shadow-xs ring-1 ring-[#0d3830]"
+                          ? "border-[#0d3830] bg-white shadow-xs ring-2 ring-[#0d3830]"
                           : "border-slate-200 bg-white hover:border-slate-300"
-                      }`}
+                      } ${isLocked ? "pointer-events-none opacity-90 cursor-default" : "cursor-pointer"}`}
                     >
                       <div className="space-y-2">
                         <span className="text-[11px] font-extrabold px-2.5 py-1 rounded bg-[#0d3830] text-white inline-block">
                           {prodi.kode}
                         </span>
                         <h4 className="font-bold text-slate-900 text-sm">{prodi.nama}</h4>
-                        <p className="text-xs text-slate-600 line-clamp-3">{prodi.deskripsi}</p>
                       </div>
                       <div className="pt-4 flex items-center justify-between text-xs font-semibold text-slate-500">
                         <span>Jenjang {prodi.jenjang}</span>
@@ -1349,7 +1607,7 @@ function FormulirPendaftaranContent() {
                         }}
                         className={`p-5 rounded-2xl border-2 transition flex flex-col justify-between ${
                           isSelected
-                            ? "border-[#0d3830] bg-[#e8f8f2]/40 shadow-xs ring-1 ring-[#0d3830]"
+                            ? "border-[#0d3830] bg-white shadow-xs ring-2 ring-[#0d3830]"
                             : canSelect
                             ? "border-slate-200 bg-white hover:border-slate-300 cursor-pointer"
                             : "border-slate-200 bg-slate-50/70 opacity-70 cursor-not-allowed"
@@ -1414,40 +1672,74 @@ function FormulirPendaftaranContent() {
               )}
             </div>
 
-            <div className="pt-4 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setCurrentStep(3)}
-                className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Sebelumnya</span>
-              </button>
-              <button
-                type="button"
-                onClick={isLocked ? () => setCurrentStep(5) : saveStep4}
-                disabled={isSaving}
-                className="px-6 py-3 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
-              >
-                <span>{isLocked ? "Lanjut ke Upload Berkas" : "Simpan & Lanjut"}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            {isLocked ? (
+              <div className="pt-5 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(3)}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Lihat Data Orang Tua</span>
+                </button>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200">
+                  <Lock className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                  <span>Formulir Terkunci (Hanya Baca)</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(5)}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Lihat Upload Berkas</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="pt-4 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(3)}
+                  className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Sebelumnya</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={saveStep4}
+                  disabled={isSaving}
+                  className="px-6 py-3 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
+                >
+                  <span>Simpan &amp; Lanjut</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
         )}
 
         {/* STEP 5: UPLOAD BERKAS */}
         {currentStep === 5 && (
           <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-6">
-            <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
-                Bagian 5: Upload Berkas Persyaratan
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Format file didukung: JPG, PNG, PDF (Maksimal 2 MB per file).
-              </p>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
+                  Bagian 5: Upload Berkas Persyaratan
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Format file didukung: JPG, PNG, PDF (Maksimal 2 MB per file).
+                </p>
+              </div>
+              {isLocked && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100/90 border border-amber-300 text-amber-900 text-xs font-bold shadow-2xs">
+                  <Lock className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Terkunci (Hanya Baca)</span>
+                </span>
+              )}
             </div>
 
+            {/* Alert Perbaikan Berkas jika ada revisi */}
             {/* Alert Jalur KIP jika dipilih */}
             {jalurPendaftaran === "KIP-Kuliah" && (
               <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl flex items-start gap-3 text-slate-700 text-xs">
@@ -1469,11 +1761,20 @@ function FormulirPendaftaranContent() {
               ].map((doc) => {
                 const uploaded = getUploadedBerkas(doc.key);
                 const isUploading = uploadingDoc === doc.key;
+                const isNeedRevise = isBerkasNeedRevision(doc.key);
+                const isValid = uploaded?.status_verifikasi === "valid";
+                const isPending = uploaded && !isNeedRevise && !isValid;
 
                 return (
                   <div
                     key={doc.key}
-                    className="p-4 bg-slate-50/80 border border-slate-200/70 rounded-2xl flex flex-col justify-between gap-3"
+                    className={`p-4 rounded-2xl flex flex-col justify-between gap-3 transition-all ${
+                      isNeedRevise
+                        ? "bg-amber-50/50 border border-amber-300"
+                        : isValid
+                        ? "bg-emerald-50/30 border border-emerald-300/80"
+                        : "bg-slate-50/80 border border-slate-200/70"
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -1484,59 +1785,112 @@ function FormulirPendaftaranContent() {
                           {doc.wajib ? "Berkas Wajib" : "Berkas Opsional"}
                         </span>
                       </div>
-                      {uploaded && (
+                      {isNeedRevise ? (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3 text-amber-700" />
+                          <span>Perlu Revisi</span>
+                        </span>
+                      ) : isValid ? (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-700" />
+                          <span>Terverifikasi Sah</span>
+                        </span>
+                      ) : uploaded ? (
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 flex items-center gap-1">
                           <Check className="w-3 h-3" />
                           <span>Terunggah</span>
                         </span>
-                      )}
+                      ) : null}
                     </div>
 
-                    {uploaded ? (
-                      <div className="bg-white p-3 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
-                        <div className="truncate max-w-[200px]">
-                          <span className="font-medium text-slate-800 block truncate">
-                            {uploaded.file_name}
+                    {/* Catatan Admin jika berkas ditolak */}
+                    {isNeedRevise && (uploaded?.catatan_admin || pendaftar?.catatan_revisi) && (
+                      <div className="p-2.5 bg-amber-100/70 border border-amber-300/70 rounded-xl text-xs text-amber-950 flex items-start gap-2">
+                        <AlertCircle className="w-3.5 h-3.5 text-amber-700 flex-shrink-0 mt-0.5" />
+                        <div>
+                          <span className="text-[10px] uppercase font-bold tracking-wider text-amber-900 block">
+                            Catatan Panitia:
                           </span>
-                          <span className="text-[10px] text-slate-400">
-                            {(uploaded.file_size / 1024).toFixed(1)} KB
+                          <span className="leading-relaxed font-medium">
+                            {uploaded?.catatan_admin || pendaftar.catatan_revisi}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <a
-                            href={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1"}/berkas/${uploaded.id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-1.5 text-slate-600 hover:text-[#0d3830] hover:bg-slate-100 rounded-lg"
-                            title="Lihat Berkas"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </a>
-                          {!isLocked && (
+                      </div>
+                    )}
+
+                    {uploaded ? (
+                      <div className="space-y-2">
+                        <div className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs ${isNeedRevise ? "bg-white border-amber-200" : "bg-white border-slate-200"}`}>
+                          <div className="min-w-0 flex-1">
+                            <span className="font-medium text-slate-800 block truncate">
+                              {uploaded.file_name}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              {(uploaded.file_size / 1024).toFixed(1)} KB
+                              {isNeedRevise && <strong className="text-amber-700 ml-1.5 font-bold">• Perlu Diganti</strong>}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => handleDeleteBerkas(uploaded.id)}
-                              className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
-                              title="Hapus / Ganti Berkas"
+                              onClick={() => openProtectedBerkas(uploaded.id)}
+                              className="p-1.5 text-slate-600 hover:text-[#0d3830] hover:bg-slate-100 rounded-lg cursor-pointer"
+                              title="Lihat Berkas"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Eye className="w-4 h-4" />
                             </button>
-                          )}
+                            {(!isLocked || isNeedRevise) && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteBerkas(uploaded.id)}
+                                className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                                title="Hapus Berkas"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
                         </div>
+
+                        {/* Tombol Re-upload langsung jika berkas perlu revisi */}
+                        {isNeedRevise && !isLocked && (
+                          <label className="w-full py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 text-xs transition cursor-pointer">
+                            <UploadCloud className="w-4 h-4" />
+                            <span>{isUploading ? "Mengunggah..." : "Pilih File Pengganti (Maks 2 MB)"}</span>
+                            <input
+                              type="file"
+                              accept=".jpg,.jpeg,.png,.webp,.pdf"
+                              disabled={isUploading}
+                              onChange={(e) => handleFileUpload(doc.key, e)}
+                              className="hidden"
+                            />
+                          </label>
+                        )}
                       </div>
                     ) : (
                       <div className="pt-1">
-                        <label className="w-full py-2.5 bg-white border border-dashed border-slate-300 hover:border-[#0d3830] rounded-xl flex items-center justify-center gap-2 text-xs font-bold text-slate-700 hover:text-[#0d3830] cursor-pointer transition shadow-2xs">
-                          <UploadCloud className="w-4 h-4" />
-                          <span>{isUploading ? "Mengunggah..." : "Pilih File (Maks 2 MB)"}</span>
-                          <input
-                            type="file"
-                            accept=".jpg,.jpeg,.png,.webp,.pdf"
-                            disabled={isLocked || isUploading}
-                            onChange={(e) => handleFileUpload(doc.key, e)}
-                            className="hidden"
-                          />
-                        </label>
+                        {isLocked ? (
+                          <div className="w-full py-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold text-slate-400">
+                            <Lock className="w-3.5 h-3.5 text-slate-400" />
+                            <span>Tidak ada berkas yang diunggah</span>
+                          </div>
+                        ) : (
+                          <label className={`w-full py-2.5 rounded-xl flex items-center justify-center gap-2 text-xs font-bold transition shadow-2xs cursor-pointer ${
+                            isNeedRevise
+                              ? "bg-amber-500 hover:bg-amber-600 text-white shadow-xs"
+                              : "bg-white border border-dashed border-slate-300 hover:border-[#0d3830] text-slate-700 hover:text-[#0d3830]"
+                          }`}>
+                            <UploadCloud className="w-4 h-4" />
+                            <span>{isUploading ? "Mengunggah..." : isNeedRevise ? "Unggah File Revisi Sekarang (Maks 2 MB)" : "Pilih File (Maks 2 MB)"}</span>
+                            <input
+                              type="file"
+                              accept=".jpg,.jpeg,.png,.webp,.pdf"
+                              disabled={isLocked || isUploading}
+                              onChange={(e) => handleFileUpload(doc.key, e)}
+                              className="hidden"
+                            />
+                          </label>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1544,59 +1898,125 @@ function FormulirPendaftaranContent() {
               })}
             </div>
 
-            <div className="pt-4 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setCurrentStep(4)}
-                className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Sebelumnya</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isStep5Valid()) {
-                    setErrorMessage("");
-                    setCurrentStep(6);
-                  } else {
-                    setErrorMessage(
-                      jalurPendaftaran === "KIP-Kuliah"
-                        ? "Harap unggah seluruh berkas wajib (KK, KTP, Ijazah, Pas Foto, dan Kartu KIP/KKS/PKH) sebelum melanjutkan."
-                        : "Harap unggah seluruh berkas wajib (KK, KTP, Ijazah, dan Pas Foto 3x4) sebelum melanjutkan."
-                    );
-                  }
-                }}
-                className="px-6 py-3 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
-              >
-                <span>Lanjut ke Review &amp; Submit</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            {isLocked ? (
+              <div className="pt-5 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(4)}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Lihat Pilihan Prodi &amp; Gelombang</span>
+                </button>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200">
+                  <Lock className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                  <span>Formulir Terkunci (Hanya Baca)</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(6)}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Lihat Review &amp; Submit</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="pt-4 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(4)}
+                  className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Sebelumnya</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isStep5Valid()) {
+                      setErrorMessage("");
+                      setCurrentStep(6);
+                    } else {
+                      const invalidDocs = [
+                        { key: "kk", label: "KK" },
+                        { key: "ktp", label: "KTP" },
+                        { key: "ijazah", label: "Ijazah / SKL" },
+                        { key: "foto", label: "Pas Foto" },
+                        { key: "kip", label: "Kartu KIP" },
+                      ].filter((d) => isBerkasNeedRevision(d.key));
+
+                      if (invalidDocs.length > 0) {
+                        setErrorMessage(
+                          `Terdapat berkas yang ditolak / perlu perbaikan (${invalidDocs.map((d) => d.label).join(", ")}). Harap unggah ulang berkas tersebut sebelum melanjutkan.`
+                        );
+                      } else {
+                        setErrorMessage(
+                          jalurPendaftaran === "KIP-Kuliah"
+                            ? "Harap unggah seluruh berkas wajib (KK, KTP, Ijazah, Pas Foto, dan Kartu KIP/KKS/PKH) sebelum melanjutkan."
+                            : "Harap unggah seluruh berkas wajib (KK, KTP, Ijazah, dan Pas Foto 3x4) sebelum melanjutkan."
+                        );
+                      }
+                    }
+                  }}
+                  className={`px-6 py-3 font-bold text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer ${
+                    hasRevisiBerkas
+                      ? "bg-amber-500 hover:bg-amber-600 text-white"
+                      : "bg-[#0d3830] hover:bg-[#165349] text-white"
+                  }`}
+                >
+                  <span>Lanjut ke Review &amp; Submit</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
         )}
 
         {/* STEP 6: REVIEW & FINAL SUBMIT */}
         {currentStep === 6 && (
           <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-6">
-            <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
-                Bagian 6: Review &amp; Submit Pendaftaran
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Periksa kembali data Anda sebelum men-submit formulir final.
-              </p>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 font-serif">
+                  Bagian 6: Review &amp; Submit Pendaftaran
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Periksa kembali data Anda sebelum men-submit formulir final.
+                </p>
+              </div>
+              {isLocked && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100/90 border border-amber-300 text-amber-900 text-xs font-bold shadow-2xs">
+                  <Lock className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Terkunci (Hanya Baca)</span>
+                </span>
+              )}
             </div>
 
             <div className="space-y-4 text-xs sm:text-sm bg-slate-50/70 p-5 rounded-2xl border border-slate-200/60">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pb-4 border-b border-slate-200/60">
                 <div>
                   <span className="text-slate-500 block text-xs">Nama Lengkap</span>
-                  <strong className="text-slate-900 font-bold">{pendaftar?.user?.nama_lengkap}</strong>
+                  <strong className="text-slate-900 font-bold">
+                    {(() => {
+                      if (pendaftar?.user?.nama_lengkap) return pendaftar.user.nama_lengkap;
+                      const userStorage = typeof window !== "undefined" ? authStorage.getUser() : null;
+                      if (userStorage?.nama_lengkap) return userStorage.nama_lengkap;
+                      return "-";
+                    })()}
+                  </strong>
                 </div>
                 <div>
                   <span className="text-slate-500 block text-xs">NIK (16 Digit)</span>
-                  <strong className="text-slate-900 font-mono font-bold">{pendaftar?.user?.nik}</strong>
+                  <strong className="text-slate-900 font-mono font-bold">
+                    {(() => {
+                      const nikVal = pendaftar?.user?.nik;
+                      if (nikVal && !nikVal.startsWith("v1:")) return nikVal;
+                      const userStorage = typeof window !== "undefined" ? authStorage.getUser() : null;
+                      if (userStorage?.nik && !userStorage.nik.startsWith("v1:")) return userStorage.nik;
+                      return nikVal || "-";
+                    })()}
+                  </strong>
                 </div>
                 <div>
                   <span className="text-slate-500 block text-xs">Jalur Pendaftaran</span>
@@ -1643,24 +2063,46 @@ function FormulirPendaftaranContent() {
             </div>
 
             {isLocked ? (
-              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-2">
-                <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
-                <h4 className="font-bold text-slate-900 text-sm">Pendaftaran Telah Disubmit</h4>
-                <p className="text-xs text-slate-600">
-                  Nomor Registrasi PMB Anda: <strong className="font-mono text-[#0d3830]">{pendaftar.nomor_pendaftaran}</strong>
-                </p>
-                <div className="pt-2 flex justify-center gap-3">
+              <div className="p-6 bg-gradient-to-r from-emerald-50 via-teal-50/70 to-emerald-50 border border-emerald-200/90 rounded-2xl text-center space-y-3 shadow-2xs">
+                <div className="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto shadow-2xs">
+                  <CheckCircle2 className="w-7 h-7" />
+                </div>
+                <div>
+                  <h4 className="font-extrabold text-slate-900 text-base">Pendaftaran Berhasil Disubmit</h4>
+                  <p className="text-xs text-slate-600 mt-1">
+                    Nomor Registrasi PMB Anda: <strong className="font-mono text-[#0d3830] bg-emerald-100/80 px-2.5 py-0.5 rounded text-sm">{pendaftar.nomor_pendaftaran}</strong>
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1 max-w-lg mx-auto">
+                    Seluruh data formulir telah terkunci dan tidak dapat diedit kembali kecuali diminta oleh panitia PMB. Silakan lanjutkan ke instruksi pembayaran atau cetak kartu registrasi Anda.
+                  </p>
+                </div>
+                <div className="pt-3 flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentStep(5)}
+                    className="px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Lihat Berkas Sebelumnya</span>
+                  </button>
                   <Link
                     href="/dashboard/pembayaran"
-                    className="px-5 py-2.5 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs rounded-xl shadow-xs"
+                    className="px-5 py-2.5 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5"
                   >
-                    Lanjut ke Pembayaran
+                    <span>Lanjut ke Pembayaran</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                   <Link
                     href="/dashboard/cetak"
-                    className="px-5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 font-bold text-xs rounded-xl shadow-xs"
+                    className="px-5 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold text-xs rounded-xl shadow-xs transition"
                   >
-                    Cetak Kartu Peserta
+                    <span>Cetak Kartu Peserta</span>
+                  </Link>
+                  <Link
+                    href="/dashboard"
+                    className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition"
+                  >
+                    <span>Kembali ke Dashboard</span>
                   </Link>
                 </div>
               </div>
@@ -1683,9 +2125,17 @@ function FormulirPendaftaranContent() {
                     type="button"
                     onClick={handleSubmitFinal}
                     disabled={isSaving}
-                    className="px-8 py-3.5 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-sm rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer disabled:opacity-75"
+                    className={`px-8 py-3.5 font-bold text-sm rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer disabled:opacity-75 ${
+                      hasRevisiBerkas
+                        ? "bg-amber-500 hover:bg-amber-600 text-white ring-2 ring-amber-300"
+                        : "bg-[#0d3830] hover:bg-[#165349] text-white"
+                    }`}
                   >
-                    {isSaving ? "Men-submit Pendaftaran..." : "Submit Pendaftaran Final"}
+                    {isSaving
+                      ? "Men-submit Pendaftaran..."
+                      : hasRevisiBerkas
+                      ? "Kirim Ulang Berkas Revisi Final"
+                      : "Submit Pendaftaran Final"}
                   </button>
                 </div>
               </div>

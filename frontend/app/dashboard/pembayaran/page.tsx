@@ -123,22 +123,23 @@ export default function PembayaranPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900 pb-12">
       {/* Header */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-16 py-2.5 sm:h-18 flex items-center justify-between gap-2">
           <Link
             href="/dashboard"
-            className="p-2 hover:bg-slate-100 rounded-xl text-slate-600 transition flex items-center gap-1.5 text-xs font-bold"
+            className="p-2 hover:bg-slate-100 rounded-xl text-slate-600 transition flex items-center gap-1.5 text-xs font-bold whitespace-nowrap"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Dashboard</span>
+            <ArrowLeft className="w-4 h-4 flex-shrink-0" />
+            <span className="hidden sm:inline">Kembali ke Dashboard</span>
+            <span className="sm:hidden">Dashboard</span>
           </Link>
-          <span className="text-xs font-bold text-[#0d3830] font-mono bg-[#eaf6f2] px-2.5 py-1 rounded-lg border border-[#b2e2d5]">
+          <span className="text-[11px] sm:text-xs font-bold text-[#0d3830] font-mono bg-[#eaf6f2] px-2.5 py-1 rounded-lg border border-[#b2e2d5]">
             {infoRekening?.nomor_pendaftaran || "PMB 2026/2027"}
           </span>
         </div>
       </header>
 
       {/* Main Container */}
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-1 space-y-6">
+      <main className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 w-full flex-1 space-y-5 sm:space-y-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-serif">
             Pembayaran Biaya PMB
@@ -197,7 +198,7 @@ export default function PembayaranPage() {
                       </p>
                     </div>
 
-                    <div className="bg-[#07241e] border border-[#144f43] rounded-2xl p-5 text-left md:text-right flex flex-col justify-center min-w-[220px]">
+                    <div className="bg-[#07241e] border border-[#144f43] rounded-2xl p-4 sm:p-5 text-left md:text-right flex flex-col justify-center w-full md:w-auto md:min-w-[220px]">
                       <span className="text-xs text-emerald-300 font-medium">Tagihan Pendaftaran</span>
                       <span className="text-2xl sm:text-3xl font-black text-white font-mono mt-1">
                         Rp 0
@@ -230,7 +231,7 @@ export default function PembayaranPage() {
                   <p className="text-xs sm:text-sm text-slate-600 max-w-lg mx-auto leading-relaxed">
                     Pendaftaran Anda langsung masuk ke tahap <strong>Verifikasi Berkas &amp; Seleksi Beasiswa</strong>. Pastikan dokumen <strong>Kartu KIP / KKS / PKH / Bukti DTKS</strong> telah terunggah secara sah di Bagian 5 Formulir.
                   </p>
-                  <div className="pt-2 flex justify-center gap-3">
+                  <div className="pt-2 flex flex-wrap justify-center gap-3">
                     <Link
                       href="/dashboard/formulir"
                       className="px-5 py-2.5 bg-[#0d3830] hover:bg-[#165349] text-white font-bold text-xs rounded-xl shadow-xs"
@@ -267,7 +268,7 @@ export default function PembayaranPage() {
                     </p>
                   </div>
 
-                  <div className="bg-[#07241e] border border-[#144f43] rounded-2xl p-5 text-left md:text-right flex flex-col justify-center min-w-[220px]">
+                  <div className="bg-[#07241e] border border-[#144f43] rounded-2xl p-4 sm:p-5 text-left md:text-right flex flex-col justify-center w-full md:w-auto md:min-w-[220px]">
                     <span className="text-xs text-emerald-300 font-medium">Total Biaya Pendaftaran</span>
                     <span className="text-2xl sm:text-3xl font-black text-white font-mono mt-1">
                       Rp {Number(infoRekening?.biaya_pendaftaran || 250000).toLocaleString("id-ID")}
@@ -325,9 +326,9 @@ export default function PembayaranPage() {
                           </div>
 
                           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3">
-                            <div>
+                            <div className="min-w-0">
                               <span className="text-[10px] text-slate-400 block font-medium">Nomor Rekening:</span>
-                              <span className="text-lg sm:text-xl font-black font-mono tracking-wider text-slate-900 select-all">
+                              <span className="text-base sm:text-xl font-black font-mono tracking-wider text-slate-900 select-all break-all">
                                 {noRek}
                               </span>
                             </div>

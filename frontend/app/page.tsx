@@ -18,11 +18,24 @@ import {
   FileText,
   Mail,
   Calendar,
+  Award,
+  GraduationCap,
+  Sparkles,
+  CreditCard,
+  Layers,
+  ShieldCheck,
+  Clock,
+  ArrowRight,
+  Check,
+  Building2,
+  MapPin,
+  Users,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { api } from "@/lib/api";
 import { useLanguage } from "@/lib/LanguageContext";
+import { prodiDetailDataBilingual } from "@/lib/prodi-data";
 
 export default function HomePage() {
   const { t, lang } = useLanguage();
@@ -30,8 +43,6 @@ export default function HomePage() {
   const [backendSettings, setBackendSettings] = useState<any>(null);
   const [masterProdis, setMasterProdis] = useState<any[]>([]);
   const [faqs, setFaqs] = useState<any[]>([]);
-  const [persyaratanList, setPersyaratanList] = useState<string[]>([]);
-  const [backendPersyaratanDocs, setBackendPersyaratanDocs] = useState<any[]>([]);
   const [backendHotlines, setBackendHotlines] = useState<any[]>([]);
   const [dynamicJalurList, setDynamicJalurList] = useState<any[]>([]);
   const [gelombangList, setGelombangList] = useState<any[]>([]);
@@ -62,10 +73,6 @@ export default function HomePage() {
 
         if (infoVal?.program_studi && Array.isArray(infoVal.program_studi)) {
           setMasterProdis(infoVal.program_studi);
-        }
-        if (infoVal?.persyaratan) setPersyaratanList(infoVal.persyaratan);
-        if (infoVal?.persyaratan_dokumen && Array.isArray(infoVal.persyaratan_dokumen)) {
-          setBackendPersyaratanDocs(infoVal.persyaratan_dokumen);
         }
         if (infoVal?.hotline && Array.isArray(infoVal.hotline)) {
           setBackendHotlines(infoVal.hotline);
@@ -173,7 +180,9 @@ export default function HomePage() {
     const start = new Date(startStr);
     const end = new Date(endStr);
     if (isNaN(start.getTime()) || isNaN(end.getTime())) return `${startStr} - ${endStr}`;
-    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const months = lang === "eng"
+      ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+      : ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
     if (start.getFullYear() === end.getFullYear()) {
       if (start.getMonth() === end.getMonth()) {
@@ -190,7 +199,7 @@ export default function HomePage() {
     const end = new Date(g.tanggal_tutup);
     if (now < start) {
       return {
-        label: "Akan Datang",
+        label: t.gelombangSection.akanDatang,
         badgeClass: "border border-slate-200 text-slate-600 bg-slate-100/80",
         isOpen: false,
         isUpcoming: true,
@@ -198,14 +207,14 @@ export default function HomePage() {
     }
     if (now > end || g.is_aktif === false) {
       return {
-        label: "Ditutup",
+        label: t.gelombangSection.ditutup,
         badgeClass: "border border-slate-200 text-slate-500 bg-slate-50",
         isOpen: false,
         isUpcoming: false,
       };
     }
     return {
-      label: "Sedang Dibuka",
+      label: t.gelombangSection.sedangDibuka,
       badgeClass: "border border-emerald-300 text-emerald-800 bg-emerald-50/80 font-semibold",
       isOpen: true,
       isUpcoming: false,
@@ -216,26 +225,32 @@ export default function HomePage() {
     {
       id: 1,
       nama: "Pendaftaran Gelombang 1 - TA 2026/2027",
+      nama_en: "Wave 1 Admission - AY 2026/2027",
       tanggal_buka: "2026-05-01T00:00:00Z",
       tanggal_tutup: "2026-07-31T23:59:59Z",
       is_aktif: false,
       jenjang: "Sarjana (S1)",
+      jenjang_en: "Undergraduate (S1)",
     },
     {
       id: 2,
       nama: "Pendaftaran Gelombang 2 - TA 2026/2027",
+      nama_en: "Wave 2 Admission - AY 2026/2027",
       tanggal_buka: "2026-08-01T00:00:00Z",
       tanggal_tutup: "2026-11-30T23:59:59Z",
       is_aktif: true,
       jenjang: "Sarjana (S1)",
+      jenjang_en: "Undergraduate (S1)",
     },
     {
       id: 3,
       nama: "Pendaftaran Gelombang 3 - TA 2026/2027",
+      nama_en: "Wave 3 Admission - AY 2026/2027",
       tanggal_buka: "2026-12-01T00:00:00Z",
       tanggal_tutup: "2027-02-28T23:59:59Z",
       is_aktif: false,
       jenjang: "Sarjana (S1)",
+      jenjang_en: "Undergraduate (S1)",
     },
   ];
 
@@ -457,6 +472,77 @@ export default function HomePage() {
                           </span>
                         )}
                       </div>
+
+                      {/* Bidang Peminatan & Prospek Karir Mahasiswa (Diambil dari DB Profil/Prospek Lulusan - Maks 3 Title) */}
+                      {(() => {
+                        const master = masterProdis.find(
+                          (mp) => String(mp.id) === String(prodi.prodi_id) || mp.kode?.toUpperCase() === kode?.toUpperCase()
+                        );
+
+                        const parseTitles = (raw: any): string[] => {
+                          if (!raw) return [];
+                          if (Array.isArray(raw)) {
+                            return raw
+                              .map((item: any) => {
+                                if (typeof item === "string") return item;
+                                if (isEng) {
+                                  return item?.title_en || item?.nama_en || item?.title || item?.nama || "";
+                                }
+                                return item?.title || item?.nama || "";
+                              })
+                              .map((s: string) => String(s).trim())
+                              .filter(Boolean);
+                          }
+                          if (typeof raw === "string") {
+                            try {
+                              const parsed = JSON.parse(raw);
+                              if (Array.isArray(parsed)) return parseTitles(parsed);
+                            } catch {
+                              return raw.split(/[\n,]+/).map((s: string) => s.trim()).filter(Boolean);
+                            }
+                          }
+                          return [];
+                        };
+
+                        // 1. Prioritaskan data Prospek / Profil Lulusan dari Database
+                        let pList = parseTitles(master?.profil_lulusan || prodi.profil_lulusan);
+
+                        // 2. Jika profil_lulusan di DB kosong, gunakan bidang_peminatan dari DB
+                        if (pList.length === 0) {
+                          const rawPeminatan = isEng
+                            ? (master?.bidang_peminatan_en || prodi.bidang_peminatan_en || master?.bidang_peminatan || prodi.bidang_peminatan)
+                            : (master?.bidang_peminatan || prodi.bidang_peminatan);
+                          pList = parseTitles(rawPeminatan);
+                        }
+
+                        // 3. Fallback terakhir jika DB masih belum memiliki keduanya
+                        if (pList.length === 0) {
+                          const s = String(slug || kode || "").toLowerCase();
+                          const dict = prodiDetailDataBilingual[isEng ? "eng" : "id"];
+                          const matchedKey =
+                            dict[s] ? s : (s.includes("hki") || s.includes("hukum") || s === "as") ? "as" : (s.includes("komunikasi") || s === "kpi") ? "kpi" : "mpi";
+                          pList = (dict[matchedKey]?.profilLulusan || []).map((item) => item.title);
+                        }
+
+                        // Batasi maksimal 3 item agar rapi di halaman beranda
+                        pList = pList.slice(0, 3);
+
+                        return (
+                          <div className="pt-2 border-t border-slate-100 space-y-1">
+                            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                              {t.prodiSection.peminatanLabel}
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {pList.map((pem, pIdx) => (
+                                <span key={pIdx} className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-slate-50 px-2 py-0.5 rounded border border-slate-200/80">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                                  {pem}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* Action Button */}
@@ -475,19 +561,184 @@ export default function HomePage() {
             </div>
           </section>
 
+        {/* 3. Jalur Pendaftaran (Dinamis dari Database / CMS) */}
+        <section id="jalur-pendaftaran" className="mt-16 space-y-6 scroll-mt-28 lg:scroll-mt-32">
+          <div className="border-b border-slate-200/80 pb-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+            <div>
+              <span className="text-xs font-bold tracking-wider text-[#0d3830] uppercase px-3 py-1 bg-emerald-50 rounded-full border border-emerald-200/70 inline-block mb-1.5">
+                {t.jalurSection.badge}
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight font-serif">
+                {t.jalurSection.title}
+              </h2>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-500 max-w-md leading-relaxed">
+              {t.jalurSection.subtitle}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {(dynamicJalurList.filter((j) => (j.is_aktif ?? true) && (j.tampil_di_homepage ?? true)).length > 0
+              ? dynamicJalurList.filter((j) => (j.is_aktif ?? true) && (j.tampil_di_homepage ?? true))
+              : (lang === "eng" ? [
+                  {
+                    kode: "reguler",
+                    nama: "Regular Track (Independent)",
+                    badge_text: "Independent Track",
+                    deskripsi: "Open for all high school / vocational / Islamic boarding school graduates from any major without graduation year limits.",
+                    syarat_khusus: "High school diploma / graduation certificate and proof of registration fee payment.",
+                    bebas_biaya: false,
+                  },
+                  {
+                    kode: "kip-kuliah",
+                    nama: "KIP-Kuliah Scholarship Track",
+                    badge_text: "KIP-Kuliah MoRA",
+                    deskripsi: "Full 8-semester tuition scholarship + living allowance subsidy for high-achieving graduates from underprivileged families.",
+                    syarat_khusus: "KIP/KKS/PKH card or underprivileged certificate, residence photo, and parent income slip.",
+                    bebas_biaya: true,
+                  },
+                  {
+                    kode: "prestasi",
+                    nama: "Academic & Quran Tahfidz Track",
+                    badge_text: "Special Track",
+                    deskripsi: "Special honor for Quran Hafiz (minimum 3 Juz) or champions in academic, science, arts, and sports competitions.",
+                    syarat_khusus: "Tahfidz certification or official competition champion award certificate.",
+                    bebas_biaya: false,
+                  },
+                ] : [
+                  {
+                    kode: "reguler",
+                    nama: "Jalur Reguler (Mandiri)",
+                    badge_text: "Jalur Mandiri",
+                    deskripsi: "Terbuka bagi seluruh lulusan SMA / MA / SMK / Pondok Pesantren sederajat semua jurusan tanpa batasan tahun kelulusan.",
+                    syarat_khusus: "Ijazah/SKL SLTA sederajat dan bukti pembayaran biaya pendaftaran.",
+                    bebas_biaya: false,
+                  },
+                  {
+                    kode: "kip-kuliah",
+                    nama: "Jalur Beasiswa KIP-Kuliah",
+                    badge_text: "KIP-Kuliah Kemenag",
+                    deskripsi: "Beasiswa kuliah penuh 8 semester + subsidi biaya hidup bagi lulusan berprestasi dari keluarga kurang mampu atau terdata DTKS Kemensos RI.",
+                    syarat_khusus: "Kartu KIP/KKS/PKH atau SKTM, foto tempat tinggal, dan slip penghasilan ortu.",
+                    bebas_biaya: true,
+                  },
+                  {
+                    kode: "prestasi",
+                    nama: "Jalur Prestasi & Tahfidz",
+                    badge_text: "Jalur Khusus",
+                    deskripsi: "Apresiasi khusus bagi penghafal Al-Qur'an (minimal 3 Juz) atau juara kejuaraan akademik, sains, seni, dan olahraga tingkat Kab/Provinsi/Nasional.",
+                    syarat_khusus: "Syahadah Tahfidz atau Piagam/Sertifikat Juara Kejuaraan Resmi.",
+                    bebas_biaya: false,
+                  },
+                ])
+            ).map((jal: any, jIdx: number) => {
+              const isEng = lang === "eng";
+              const isKip = jal.kode?.toLowerCase().includes("kip") || jal.bebas_biaya;
+              const isPrestasi = jal.kode?.toLowerCase().includes("prestasi") || jal.kode?.toLowerCase().includes("tahfidz");
+
+              const namaJalur = isEng && jal.nama_en ? jal.nama_en : jal.nama;
+              const badgeText = isEng && jal.badge_text_en ? jal.badge_text_en : (jal.badge_text || jal.nama);
+              const deskripsiJalur = isEng && jal.deskripsi_en ? jal.deskripsi_en : jal.deskripsi;
+
+              return (
+                <div
+                  key={jal.id || jIdx}
+                  className={`rounded-2xl p-6 shadow-xs hover:shadow-md transition-all flex flex-col justify-between space-y-5 relative ${
+                    isKip
+                      ? "bg-gradient-to-b from-[#f0fbf6] to-white border-2 border-emerald-500/60"
+                      : isPrestasi
+                      ? "bg-white border border-slate-200/90 hover:border-amber-400"
+                      : "bg-white border border-slate-200/90 hover:border-[#0d3830]"
+                  }`}
+                >
+                  {isKip && (
+                    <div className="absolute -top-3 right-5">
+                      <span className="text-[10px] font-black uppercase tracking-wider px-3 py-0.5 bg-[#0d3830] text-emerald-200 rounded-full shadow-xs">
+                        {t.jalurSection.beasiswaPenuh}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-lg border ${
+                          isKip
+                            ? "bg-emerald-100 text-[#0d3830] border-emerald-300"
+                            : isPrestasi
+                            ? "bg-amber-50 text-amber-800 border-amber-200"
+                            : "bg-slate-100 text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        {badgeText}
+                      </span>
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                          isKip
+                            ? "bg-emerald-700 text-white shadow-xs"
+                            : isPrestasi
+                            ? "bg-amber-50 text-amber-700"
+                            : "bg-slate-100 text-[#0d3830]"
+                        }`}
+                      >
+                        {isKip ? (
+                          <Award className="w-5 h-5" />
+                        ) : isPrestasi ? (
+                          <Sparkles className="w-5 h-5" />
+                        ) : (
+                          <GraduationCap className="w-5 h-5" />
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <h3 className="text-lg font-bold text-slate-900">{namaJalur}</h3>
+                      <div className="mt-1 flex items-baseline gap-1.5">
+                        <span className="text-xs font-medium text-slate-500">{t.jalurSection.biayaFormulir}</span>
+                        <strong
+                          className={`text-sm font-black font-mono ${
+                            isKip ? "text-emerald-700" : isPrestasi ? "text-amber-800" : "text-slate-900"
+                          }`}
+                        >
+                          {jal.bebas_biaya ? t.jalurSection.bebasBiaya : isPrestasi ? t.jalurSection.bebasTes : "Rp 250.000"}
+                        </strong>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-2 leading-relaxed">{deskripsiJalur}</p>
+                    </div>
+                  </div>
+
+                  <Link
+                    href="/daftar"
+                    className={`w-full py-2.5 px-4 rounded-xl text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer ${
+                      isKip
+                        ? "bg-[#0d3830] hover:bg-[#165349] shadow-md"
+                        : isPrestasi
+                        ? "bg-slate-900 hover:bg-amber-800"
+                        : "bg-slate-900 hover:bg-[#0d3830]"
+                    }`}
+                  >
+                    <span>{t.jalurSection.daftarPrefix} {namaJalur}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
         {/* 4. Jadwal Gelombang Pendaftaran PMB (Bahasa Indonesia & Warna Selaras Identitas Kampus) */}
         <section id="gelombang-pendaftaran" className="mt-14 space-y-4 scroll-mt-28">
-          {/* Header Title Bahasa Indonesia */}
+          {/* Header Title */}
           <div className="border-b border-slate-200/80 pb-3">
             <span className="text-xs font-bold tracking-wider text-[#0d3830] uppercase px-3 py-1 bg-emerald-50 rounded-full border border-emerald-200/70 inline-block mb-1.5">
-              Jadwal Seleksi PMB
+              {t.gelombangSection.badge}
             </span>
             <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight font-serif">
-                Gelombang Pendaftaran Mahasiswa Baru
+                {t.gelombangSection.title}
               </h2>
               <span className="text-xs sm:text-sm font-semibold text-slate-500">
-                Program Sarjana (S1) • TA {currentTahunAkademik}
+                {t.gelombangSection.subtitle} • {lang === "eng" ? "AY" : "TA"} {currentTahunAkademik}
               </span>
             </div>
           </div>
@@ -511,7 +762,7 @@ export default function HomePage() {
                   {/* Bagian Kiri: Tanggal + Status Badge + Nama Gelombang */}
                   <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 flex-1">
                     {/* Tanggal dengan Icon Kalender Berwarna Emerald Kampus */}
-                    <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-800 whitespace-nowrap min-w-[190px]">
+                    <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-800 whitespace-nowrap sm:min-w-[190px]">
                       <Calendar className="w-4 h-4 text-[#0d3830] flex-shrink-0" />
                       <span>{dateRange}</span>
                     </div>
@@ -535,7 +786,7 @@ export default function HomePage() {
                   {/* Bagian Kanan: Badge Jenjang & Tombol Aksi */}
                   <div className="flex items-center justify-between lg:justify-end gap-3 flex-shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
                     <span className="px-4 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200/80">
-                      {g.jenjang || "Sarjana (S1)"}
+                      {isEng ? (g.jenjang_en || "Undergraduate (S1)") : (g.jenjang || "Sarjana (S1)")}
                     </span>
 
                     {status.isOpen ? (
@@ -543,15 +794,15 @@ export default function HomePage() {
                         href="/daftar"
                         className="px-5 py-1.5 text-xs font-bold rounded-full bg-[#0d3830] hover:bg-[#165349] text-white transition-all shadow-xs whitespace-nowrap border border-[#0d3830]"
                       >
-                        Daftar Sekarang
+                        {t.gelombangSection.daftarSekarang}
                       </Link>
                     ) : status.isUpcoming ? (
                       <span className="px-5 py-1.5 text-xs font-medium rounded-full bg-slate-100 text-slate-500 border border-slate-200 whitespace-nowrap cursor-default">
-                        Belum Dibuka
+                        {t.gelombangSection.belumDibuka}
                       </span>
                     ) : (
                       <span className="px-5 py-1.5 text-xs font-medium rounded-full bg-slate-100 text-slate-400 border border-slate-200 whitespace-nowrap cursor-default">
-                        Ditutup
+                        {t.gelombangSection.ditutup}
                       </span>
                     )}
                   </div>
@@ -561,24 +812,112 @@ export default function HomePage() {
           </div>
         </section>
 
+        {/* 4. Informasi Relevan & Promosi Resmi Universitas STAICI (Pak Subhan Poin 3, 11, 12) */}
+        <section id="tentang-kampus" className="mt-16 space-y-6 scroll-mt-28 lg:scroll-mt-32">
+          <div className="bg-gradient-to-br from-[#072520] via-[#0d3830] to-[#124b41] rounded-3xl p-6 sm:p-10 text-white shadow-xl relative overflow-hidden">
+            {/* Background Accent Graphics */}
+            <div className="absolute top-0 right-0 -mr-16 -mt-16 w-80 h-80 rounded-full bg-emerald-500/10 pointer-events-none blur-2xl" />
+
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-7 space-y-4">
+                <span className="text-xs uppercase font-extrabold tracking-widest px-3 py-1 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 inline-block">
+                  {t.tentangSection.badge}
+                </span>
+                <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight font-serif leading-tight">
+                  {t.tentangSection.title}
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
+                  {t.tentangSection.subtitle}
+                </p>
+
+                {/* 4 Feature Badges */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
+                  <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/5 border border-white/10">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                    <span className="font-semibold text-white">{t.tentangSection.akreditasi}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/5 border border-white/10">
+                    <Building2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                    <span className="font-semibold text-white">{t.tentangSection.gedung}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/5 border border-white/10">
+                    <Users className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                    <span className="font-semibold text-white">{t.tentangSection.pesantren}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/5 border border-white/10">
+                    <MapPin className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                    <span className="font-semibold text-white">{t.tentangSection.lokasi}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Box Kanan: Fasilitas & Kontak Hotline Kampus */}
+              <div className="lg:col-span-5 bg-white/10 backdrop-blur-md rounded-2xl p-6 border border-white/20 space-y-4">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Building2 className="w-5 h-5 text-emerald-300" />
+                  <span>{t.tentangSection.fasilitasTitle}</span>
+                </h3>
+                <ul className="text-xs text-emerald-100 space-y-2">
+                  <li className="flex items-start gap-2">
+                    <Check className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                    <span>{t.tentangSection.fasilitas1}</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                    <span>{t.tentangSection.fasilitas2}</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                    <span>{t.tentangSection.fasilitas3}</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                    <span>{t.tentangSection.fasilitas4}</span>
+                  </li>
+                </ul>
+
+                <div className="pt-3 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4 text-xs">
+                  <span className="text-emerald-200 flex-shrink-0">{t.tentangSection.alamatLabel}</span>
+                  <span className="font-semibold text-white text-left sm:text-right">
+                    {lang === "eng" && backendSettings?.alamat_kampus_en
+                      ? backendSettings.alamat_kampus_en
+                      : (backendSettings?.alamat_kampus || "Jl. Raya no. 25 Paowan Panarukan Situbondo")}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* 5. Interactive Dynamic FAQ Section */}
         <section id="faq" className="mt-16 pt-10 border-t border-slate-200/80 space-y-8 scroll-mt-28 lg:scroll-mt-32">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
+          <div className="text-center max-w-4xl mx-auto space-y-2">
             <span className="text-xs font-bold tracking-wider text-slate-600 uppercase px-3 py-1 bg-slate-100 rounded-full border border-slate-200/80 inline-block">
-              Pusat Informasi &amp; Regulasi
+              {t.faqSection.badge}
             </span>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              Tanya Jawab Seputar PMB (FAQ)
+              {t.faqSection.title}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              Pertanyaan umum mengenai alur pendaftaran, berkas, verifikasi pembayaran, dan perkuliahan di STAI Cendekia Insani Situbondo.
+              {t.faqSection.subtitle}
             </p>
           </div>
 
-          {/* FAQ Accordion List */}
-          <div className="max-w-3xl mx-auto space-y-3">
+          {/* FAQ Accordion List - 1 Kolom Lebar Penuh Selaras Section Lainnya */}
+          <div className="w-full space-y-3">
             {faqs.filter((faq) => (faq.is_aktif ?? true)).map((faq) => {
               const isOpen = expandedFaqId === faq.id;
+              const isEng = lang === "eng";
+              const categoryMap: Record<string, string> = {
+                "Umum": "General",
+                "Pendaftaran": "Admission",
+                "Berkas": "Documents",
+                "Pembayaran": "Payment",
+                "Beasiswa": "Scholarship",
+                "Layanan": "Helpdesk",
+              };
+              const displayCategory = isEng ? (categoryMap[faq.kategori] || faq.kategori || "General") : (faq.kategori || "Umum");
+
               return (
                 <div
                   key={faq.id}
@@ -593,10 +932,10 @@ export default function HomePage() {
                   >
                     <div className="space-y-1">
                       <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 inline-block">
-                        {faq.kategori || "Umum"}
+                        {displayCategory}
                       </span>
                       <h4 className="text-sm sm:text-base font-bold text-slate-900">
-                        {lang === "eng" && faq.pertanyaan_en ? faq.pertanyaan_en : faq.pertanyaan}
+                        {isEng && faq.pertanyaan_en ? faq.pertanyaan_en : faq.pertanyaan}
                       </h4>
                     </div>
                     <div
@@ -610,7 +949,7 @@ export default function HomePage() {
 
                   {isOpen && (
                     <div className="px-5 pb-5 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100/80 animate-fadeIn whitespace-pre-line">
-                      {lang === "eng" && faq.jawaban_en ? faq.jawaban_en : faq.jawaban}
+                      {isEng && faq.jawaban_en ? faq.jawaban_en : faq.jawaban}
                     </div>
                   )}
                 </div>
@@ -705,7 +1044,7 @@ export default function HomePage() {
                 {t.prodiSection.tutup}
               </button>
               <Link
-                href="/pendaftaran"
+                href="/daftar"
                 onClick={() => setSelectedProdi(null)}
                 className="w-full sm:w-auto px-5 py-2 text-sm font-bold text-white bg-[#0e3831] hover:bg-[#165349] rounded-lg shadow-sm transition inline-flex items-center justify-center gap-2 cursor-pointer"
               >

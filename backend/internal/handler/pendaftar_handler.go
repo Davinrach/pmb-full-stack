@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"pmb-staici-backend/internal/crypto"
 	"pmb-staici-backend/internal/database"
 	"pmb-staici-backend/internal/model"
 	"pmb-staici-backend/internal/response"
@@ -88,6 +89,34 @@ func getPendaftarByUserID(userID uint) (*model.Pendaftar, error) {
 	if err != nil {
 		return nil, err
 	}
+	var u model.User
+	if err := database.DB.First(&u, pendaftar.UserID).Error; err == nil {
+		if crypto.IsEncryptedString(u.NIK) {
+			aad := []byte(fmt.Sprintf("users:nik:%s", u.UUID))
+			if dec, err := crypto.DecryptString(u.NIK, aad); err == nil {
+				u.NIK = dec
+			}
+		}
+		pendaftar.User = u
+	}
+	if pendaftar.ProgramStudiID != nil && *pendaftar.ProgramStudiID > 0 && pendaftar.ProgramStudi == nil {
+		var ps model.ProgramStudi
+		if err := database.DB.First(&ps, *pendaftar.ProgramStudiID).Error; err == nil {
+			pendaftar.ProgramStudi = &ps
+		}
+	}
+	if pendaftar.GelombangID != nil && *pendaftar.GelombangID > 0 && pendaftar.Gelombang == nil {
+		var gel model.Gelombang
+		if err := database.DB.First(&gel, *pendaftar.GelombangID).Error; err == nil {
+			pendaftar.Gelombang = &gel
+		}
+	}
+	if pendaftar.DataOrangTua == nil {
+		var ot model.OrangTua
+		if err := database.DB.Where("pendaftar_id = ?", pendaftar.ID).First(&ot).Error; err == nil {
+			pendaftar.DataOrangTua = &ot
+		}
+	}
 	return &pendaftar, nil
 }
 
@@ -143,9 +172,13 @@ func (h *PendaftarHandler) UpdateIdentitas(c *gin.Context) {
 		pendaftar.StatusPendaftaran = model.StatusBelumLengkap
 	}
 
-	if err := database.DB.Save(pendaftar).Error; err != nil {
+	cachedUser := pendaftar.User
+	if err := database.DB.Omit("User", "DataOrangTua", "Berkas", "Pembayaran", "Gelombang", "ProgramStudi").Save(pendaftar).Error; err != nil {
 		response.InternalServerError(c, err.Error())
 		return
+	}
+	if pendaftar.User.ID == 0 && cachedUser.ID != 0 {
+		pendaftar.User = cachedUser
 	}
 
 	response.Success(c, http.StatusOK, "Data identitas calon mahasiswa berhasil disimpan", pendaftar)
@@ -181,9 +214,13 @@ func (h *PendaftarHandler) UpdateAsalSekolah(c *gin.Context) {
 		pendaftar.StatusPendaftaran = model.StatusBelumLengkap
 	}
 
-	if err := database.DB.Save(pendaftar).Error; err != nil {
+	cachedUser := pendaftar.User
+	if err := database.DB.Omit("User", "DataOrangTua", "Berkas", "Pembayaran", "Gelombang", "ProgramStudi").Save(pendaftar).Error; err != nil {
 		response.InternalServerError(c, err.Error())
 		return
+	}
+	if pendaftar.User.ID == 0 && cachedUser.ID != 0 {
+		pendaftar.User = cachedUser
 	}
 
 	response.Success(c, http.StatusOK, "Data asal sekolah berhasil disimpan", pendaftar)
@@ -298,9 +335,13 @@ func (h *PendaftarHandler) UpdatePilihanProdi(c *gin.Context) {
 		pendaftar.StatusPendaftaran = model.StatusBelumLengkap
 	}
 
-	if err := database.DB.Save(pendaftar).Error; err != nil {
+	cachedUser := pendaftar.User
+	if err := database.DB.Omit("User", "DataOrangTua", "Berkas", "Pembayaran", "Gelombang", "ProgramStudi").Save(pendaftar).Error; err != nil {
 		response.InternalServerError(c, err.Error())
 		return
+	}
+	if pendaftar.User.ID == 0 && cachedUser.ID != 0 {
+		pendaftar.User = cachedUser
 	}
 
 	response.Success(c, http.StatusOK, "Pilihan program studi & gelombang berhasil diperbarui", pendaftar)
@@ -372,11 +413,34 @@ func (h *PendaftarHandler) SubmitFinal(c *gin.Context) {
 		nomorPendaftaran = fmt.Sprintf("PMB-%d-%04d", currentYear, maxSeq+1)
 		pendaftar.NomorPendaftaran = &nomorPendaftaran
 	}
-	pendaftar.StatusPendaftaran = model.StatusMenungguPembayaran
+	hasPaid := false
+	for _, pay := range pendaftar.Pembayaran {
+		if pay.Status == model.StatusBayarDiterima || pay.Status == model.StatusBayarMenungguVerifikasi {
+			hasPaid = true
+			break
+		}
+	}
+	if !hasPaid {
+		var count int64
+		database.DB.Model(&model.Pembayaran{}).Where("pendaftar_id = ? AND status IN ('diterima', 'menunggu_verifikasi')", pendaftar.ID).Count(&count)
+		hasPaid = count > 0
+	}
+	isKip := strings.Contains(strings.ToLower(pendaftar.JalurPendaftaran), "kip")
+
+	if hasPaid || isKip || pendaftar.StatusPendaftaran == model.StatusMenungguVerifikasi || pendaftar.StatusPendaftaran == model.StatusBerkasDiverifikasi {
+		pendaftar.StatusPendaftaran = model.StatusMenungguVerifikasi
+	} else {
+		pendaftar.StatusPendaftaran = model.StatusMenungguPembayaran
+	}
 	pendaftar.IsLocked = true
 	pendaftar.CatatanRevisi = ""
 
-	if err := database.DB.Save(pendaftar).Error; err != nil {
+	if err := database.DB.Model(&model.Pendaftar{}).Where("id = ?", pendaftar.ID).Updates(map[string]interface{}{
+		"nomor_pendaftaran":  pendaftar.NomorPendaftaran,
+		"status_pendaftaran": pendaftar.StatusPendaftaran,
+		"is_locked":          true,
+		"catatan_revisi":      "",
+	}).Error; err != nil {
 		response.InternalServerError(c, fmt.Sprintf("Gagal menyimpan pendaftaran: %v", err))
 		return
 	}

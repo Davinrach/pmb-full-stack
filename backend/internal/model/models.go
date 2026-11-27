@@ -88,6 +88,8 @@ type ProgramStudi struct {
 	ProfilLulusanIntroEN string        `gorm:"type:text" json:"profil_lulusan_intro_en"`
 	ProfilLulusan       string         `gorm:"type:longtext" json:"profil_lulusan"`        // JSON string of [{title, desc}]
 	CapaianPembelajaran string         `gorm:"type:longtext" json:"capaian_pembelajaran"` // JSON string of [{title, desc}]
+	BidangPeminatan     string         `gorm:"type:longtext" json:"bidang_peminatan"`      // JSON string of [{nama, desc}]
+	BidangPeminatanEN   string         `gorm:"type:longtext" json:"bidang_peminatan_en"`
 	AlurPendaftaran     string         `gorm:"type:text" json:"alur_pendaftaran"`
 	IsAktif             bool           `gorm:"default:true" json:"is_aktif"`
 	CreatedAt           time.Time      `json:"created_at"`
@@ -451,6 +453,21 @@ func (u *User) BeforeSave(tx *gorm.DB) error {
 	return nil
 }
 
+func (u *User) AfterSave(tx *gorm.DB) error {
+	if u.NIK != "" && crypto.IsEncryptedString(u.NIK) {
+		aad := []byte(fmt.Sprintf("users:nik:%s", u.UUID))
+		dec, err := crypto.DecryptString(u.NIK, aad)
+		if err == nil {
+			u.NIK = dec
+		}
+	}
+	return nil
+}
+
+func (u *User) AfterCreate(tx *gorm.DB) error {
+	return u.AfterSave(tx)
+}
+
 func (u *User) AfterFind(tx *gorm.DB) error {
 	if u.NIK != "" && crypto.IsEncryptedString(u.NIK) {
 		aad := []byte(fmt.Sprintf("users:nik:%s", u.UUID))
@@ -509,6 +526,14 @@ func (ot *OrangTua) BeforeSave(tx *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+func (ot *OrangTua) AfterSave(tx *gorm.DB) error {
+	return ot.AfterFind(tx)
+}
+
+func (ot *OrangTua) AfterCreate(tx *gorm.DB) error {
+	return ot.AfterFind(tx)
 }
 
 func (ot *OrangTua) AfterFind(tx *gorm.DB) error {

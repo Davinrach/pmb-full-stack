@@ -90,12 +90,7 @@ func InitDB(cfg *config.Config) (*gorm.DB, error) {
 		return nil, fmt.Errorf("gagal migrasi skema tabel: %w", err)
 	}
 
-	// Normalisasi nomor_pendaftaran kosong menjadi NULL agar tidak bentrok dengan UNIQUE index
-	db.Exec("UPDATE pendaftars SET nomor_pendaftaran = NULL WHERE nomor_pendaftaran = ''")
-	// Pastikan semua user memiliki UUID unik permanen untuk AAD kriptografi
-	db.Exec("UPDATE users SET uuid = UUID() WHERE uuid IS NULL OR uuid = ''")
-
-	// Seed Master Data Awal (Prodi, Gelombang, Admin, Settings, FAQ, Rekening, Jalur, TataCara, Hotline, Persyaratan, RBAC)
+	// Seed Master Data Awal hanya jika tabel masih kosong (tidak menimpa/mengubah data yang sudah ada)
 	seedProgramStudi(db)
 	seedGelombang(db)
 	seedAdminDefault(db)
@@ -108,170 +103,144 @@ func InitDB(cfg *config.Config) (*gorm.DB, error) {
 	seedPersyaratanDokumen(db)
 	seedRBACDefault(db)
 	seedSiteTranslations(db)
-	seedBasicPendaftar(db, cfg.UploadDir)
 
 	DB = db
-	log.Println("✓ Terhubung ke MySQL dan Auto-Migrate berhasil.")
+	log.Println("✓ Terhubung ke MySQL dan Auto-Migrate berhasil (mode non-destruktif).")
 	return db, nil
 }
 
 func seedProgramStudi(db *gorm.DB) {
+	var count int64
+	db.Model(&model.ProgramStudi{}).Count(&count)
+	if count > 0 {
+		return
+	}
+
+	mpiPeminatan := `[{"nama":"Manajemen Madrasah & Sekolah Islam","deskripsi":"Kepala madrasah, pengelola yayasan pendidikan, dan pimpinan sekolah Islam."},{"nama":"Tata Kelola Administrasi Pendidikan","deskripsi":"Tenaga administrasi kependidikan madrasah, pengawas, dan konsultan kelembagaan."},{"nama":"Pengembang Kurikulum Islam","deskripsi":"Perancang kurikulum, spesialis evaluasi mutu pembelajaran, dan pengembang bahan ajar."}]`
+	asPeminatan := `[{"nama":"Praktisi Hukum Islam & Pengadilan Agama","deskripsi":"Calon aparatur hakim peradilan agama MA RI, panitera pengganti, dan advokat syariah."},{"nama":"Konsultan Hukum Keluarga Sakinah","deskripsi":"Konsultan hukum keluarga, mediasi perdata Islam, dan sengketa waris/wakaf."},{"nama":"Petugas Pencatat Nikah (KUA)","deskripsi":"Aparatur Kementerian Agama, penghulu, dan tata kelola administrasi nikah rujuk."}]`
+	kpiPeminatan := `[{"nama":"Jurnalis Media Informasi Dakwah","deskripsi":"Jurnalis media online, reporter, content writer, dan editor warta keagamaan."},{"nama":"Content Creator & Podcaster Islam","deskripsi":"Podcaster edukasi, videografer konten dakwah, penyiar radio, dan produser konten digital."},{"nama":"Public Relations / Humas Lembaga","deskripsi":"Humas institusi pendidikan Islam, juru bicara korporasi, dan brand communication."}]`
+
+	mpiProfil := `[{"title":"Manajer / Pengelola Lembaga Pendidikan Islam","desc":"Kepala Sekolah/Madrasah, Pengelola Pesantren, Direktur Pendidikan Islam/Yayasan."},{"title":"Administrator & Tenaga Kependidikan","desc":"Staf Tata Usaha, Analis Mutu Pendidikan, Pengelola Kurikulum, Supervisor Kependidikan."},{"title":"Konsultan / Evaluator Pendidikan","desc":"Pendamping mutu sekolah/madrasah dan pengembang sistem manajemen pendidik."},{"title":"Pengusaha / Entrepreneur Pendidikan","desc":"Pendiri atau pengelola lembaga kursus, EdTech, pelatihan kependidikan, serta pondok pesantren modern."}]`
+	asProfil := `[{"title":"Praktisi Peradilan & Advokat","desc":"Hakim Pengadilan Agama, Advokat/Pengacara Syariah, Panitera, Juru Sita, dan Legal Officer lembaga hukum."},{"title":"Penghulu & Pegawai KUA","desc":"Penghulu, Pegawai Pencatat Nikah (PPN), Administrator Hukum Islam di Kementerian Agama."},{"title":"Konsultan & Mediasi Keluarga","desc":"Mediator Sengketa Keluarga, Konsultan BP4, dan Pembina Keluarga Sakinah."},{"title":"Akademisi & Peneliti Hukum","desc":"Peneliti Hukum Perdata Islam, Tenaga Pengajar/Pendidik, dan Analis Kebijakan Hukum Keagamaan."}]`
+	kpiProfil := `[{"title":"Praktisi Penyiaran & Media Digital","desc":"Presenter/Broadcaster, Anchor, Reporter, Video Editor, serta Produser Program Radio, Televisi, dan Podcasting."},{"title":"Jurnalis & Penulis Media Digital","desc":"Wartawan, Redaktur Media Cyber, Copywriter, dan Content Writer di berbagai portal berita digital."},{"title":"Konten Kreator & Specialist Media Sosial","desc":"Social Media Specialist, Kreator Konten Digital, Digital Marketer, serta Pengelola Media Dakwah Digital."},{"title":"Humas (Public Relations) & Komunikasi Publik","desc":"Public Relations Officer (PRO), Staf Humas instansi pemerintah/swasta."}]`
+
 	defaultProdi := []model.ProgramStudi{
 		{
-			Kode:      "MPI",
-			Nama:      "Manajemen Pendidikan Islam",
-			Jenjang:   "S1",
-			Deskripsi: "Mencetak manajer, pengelola, dan tenaga kependidikan profesional berlandaskan nilai-nilai Islam dan tata kelola modern.",
-			IsAktif:   true,
+			Kode:            "MPI",
+			Nama:            "Manajemen Pendidikan Islam",
+			Jenjang:         "S1",
+			GelarAkademik:   "S.Pd.",
+			Deskripsi:       "Mencetak manajer, pengelola, dan tenaga kependidikan profesional berlandaskan nilai-nilai Islam dan tata kelola modern.",
+			ProfilLulusan:   mpiProfil,
+			BidangPeminatan: mpiPeminatan,
+			IsAktif:         true,
 		},
 		{
-			Kode:      "AS",
-			Nama:      "Ahwal Al-Syakhsiyah (Hukum Keluarga Islam)",
-			Jenjang:   "S1",
-			Deskripsi: "Mencetak sarjana hukum yang ahli di bidang hukum perdata Islam, hukum keluarga, advokasi syariah, dan peradilan agama.",
-			IsAktif:   true,
+			Kode:            "AS",
+			Nama:            "Ahwal Al-Syakhsiyah (Hukum Keluarga Islam)",
+			Jenjang:         "S1",
+			GelarAkademik:   "S.H.",
+			Deskripsi:       "Mencetak sarjana hukum yang ahli di bidang hukum perdata Islam, hukum keluarga, advokasi syariah, dan peradilan agama.",
+			ProfilLulusan:   asProfil,
+			BidangPeminatan: asPeminatan,
+			IsAktif:         true,
 		},
 		{
-			Kode:      "KPI",
-			Nama:      "Komunikasi dan Penyiaran Islam",
-			Jenjang:   "S1",
-			Deskripsi: "Melahirkan praktisi media, jurnalis, konten kreator, dan da'i profesional yang adaptif di era transformasi digital.",
-			IsAktif:   true,
+			Kode:            "KPI",
+			Nama:            "Komunikasi dan Penyiaran Islam",
+			Jenjang:         "S1",
+			GelarAkademik:   "S.Sos.",
+			Deskripsi:       "Melahirkan praktisi media, jurnalis, konten kreator, dan da'i profesional yang adaptif di era transformasi digital.",
+			ProfilLulusan:   kpiProfil,
+			BidangPeminatan: kpiPeminatan,
+			IsAktif:         true,
 		},
 	}
 
 	for _, prodi := range defaultProdi {
-		var count int64
-		db.Model(&model.ProgramStudi{}).Where("kode = ?", prodi.Kode).Count(&count)
-		if count == 0 {
-			db.Create(&prodi)
-		}
+		db.Create(&prodi)
 	}
 }
 
 func seedGelombang(db *gorm.DB) {
 	var count int64
 	db.Model(&model.Gelombang{}).Count(&count)
-	if count < 3 {
-		// Gelombang 1 (Sudah Ditutup)
-		var g1 model.Gelombang
-		if err := db.Where("nama LIKE ?", "Gelombang 1%").First(&g1).Error; err != nil {
-			tBuka := time.Date(2026, 5, 1, 0, 0, 0, 0, time.Local)
-			tTutup := time.Date(2026, 7, 31, 23, 59, 59, 0, time.Local)
-			db.Create(&model.Gelombang{
-				Nama:             "Gelombang 1 - TA 2026/2027",
-				TahunAkademik:    "2026/2027",
-				TanggalBuka:      tBuka,
-				TanggalTutup:     tTutup,
-				BiayaPendaftaran: 250000,
-				Kuota:            150,
-				IsAktif:          false,
-			})
-		} else {
-			// Update g1 dates so it reflects closed status accurately
-			tBuka := time.Date(2026, 5, 1, 0, 0, 0, 0, time.Local)
-			tTutup := time.Date(2026, 7, 31, 23, 59, 59, 0, time.Local)
-			db.Model(&g1).Updates(map[string]interface{}{
-				"tanggal_buka":  tBuka,
-				"tanggal_tutup": tTutup,
-				"is_aktif":      false,
-			})
-		}
-
-		// Gelombang 2 (Sedang Dibuka)
-		var g2 model.Gelombang
-		if err := db.Where("nama LIKE ?", "Gelombang 2%").First(&g2).Error; err != nil {
-			tBuka := time.Date(2026, 8, 1, 0, 0, 0, 0, time.Local)
-			tTutup := time.Date(2026, 11, 30, 23, 59, 59, 0, time.Local)
-			db.Create(&model.Gelombang{
-				Nama:             "Gelombang 2 - TA 2026/2027",
-				TahunAkademik:    "2026/2027",
-				TanggalBuka:      tBuka,
-				TanggalTutup:     tTutup,
-				BiayaPendaftaran: 250000,
-				Kuota:            200,
-				IsAktif:          true,
-			})
-		}
-
-		// Gelombang 3 (Akan Datang)
-		var g3 model.Gelombang
-		if err := db.Where("nama LIKE ?", "Gelombang 3%").First(&g3).Error; err != nil {
-			tBuka := time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)
-			tTutup := time.Date(2027, 2, 28, 23, 59, 59, 0, time.Local)
-			db.Create(&model.Gelombang{
-				Nama:             "Gelombang 3 - TA 2026/2027",
-				TahunAkademik:    "2026/2027",
-				TanggalBuka:      tBuka,
-				TanggalTutup:     tTutup,
-				BiayaPendaftaran: 300000,
-				Kuota:            100,
-				IsAktif:          false,
-			})
-		}
+	if count > 0 {
+		return
 	}
+
+	// Gelombang 1 (Sudah Ditutup)
+	tBuka1 := time.Date(2026, 5, 1, 0, 0, 0, 0, time.Local)
+	tTutup1 := time.Date(2026, 7, 31, 23, 59, 59, 0, time.Local)
+	db.Create(&model.Gelombang{
+		Nama:             "Gelombang 1 - TA 2026/2027",
+		TahunAkademik:    "2026/2027",
+		TanggalBuka:      tBuka1,
+		TanggalTutup:     tTutup1,
+		BiayaPendaftaran: 250000,
+		Kuota:            150,
+		IsAktif:          false,
+	})
+
+	// Gelombang 2 (Sedang Dibuka)
+	tBuka2 := time.Date(2026, 8, 1, 0, 0, 0, 0, time.Local)
+	tTutup2 := time.Date(2026, 11, 30, 23, 59, 59, 0, time.Local)
+	db.Create(&model.Gelombang{
+		Nama:             "Gelombang 2 - TA 2026/2027",
+		TahunAkademik:    "2026/2027",
+		TanggalBuka:      tBuka2,
+		TanggalTutup:     tTutup2,
+		BiayaPendaftaran: 250000,
+		Kuota:            200,
+		IsAktif:          true,
+	})
+
+	// Gelombang 3 (Akan Datang)
+	tBuka3 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)
+	tTutup3 := time.Date(2027, 2, 28, 23, 59, 59, 0, time.Local)
+	db.Create(&model.Gelombang{
+		Nama:             "Gelombang 3 - TA 2026/2027",
+		TahunAkademik:    "2026/2027",
+		TanggalBuka:      tBuka3,
+		TanggalTutup:     tTutup3,
+		BiayaPendaftaran: 300000,
+		Kuota:            100,
+		IsAktif:          false,
+	})
 }
 
 func seedAdminDefault(db *gorm.DB) {
+	var adminCount int64
+	db.Model(&model.User{}).Where("role IN ?", []model.Role{model.RoleSuperAdmin, model.RoleAdminPMB}).Count(&adminCount)
+	if adminCount > 0 {
+		return
+	}
+
 	hash, _ := util.HashPassword("adminpmb123")
-	
-	// Create user with NIK 'admin' for easy username login or update role to super_admin if exists
-	adminIdx := crypto.BlindIndex("admin")
-	var countAdminNIK int64
-	db.Model(&model.User{}).Where("email = ? OR nik_idx = ? OR nik = ?", "admin@staici.ac.id", adminIdx, "admin").Count(&countAdminNIK)
-	if countAdminNIK == 0 {
-		adminUser := model.User{
-			Email:           "admin@staici.ac.id",
-			PasswordHash:    hash,
-			NamaLengkap:     "Administrator PMB STAICI",
-			NoHP:            "085233432221",
-			NIK:             "admin",
-			Role:            model.RoleSuperAdmin,
-			IsEmailVerified: true,
-		}
-		db.Create(&adminUser)
-		log.Println("✓ Akun default Super Admin dibuat: username (NIK): admin / password: adminpmb123")
-	} else {
-		db.Model(&model.User{}).Where("email = ? OR nik_idx = ? OR nik = ?", "admin@staici.ac.id", adminIdx, "admin").Updates(map[string]interface{}{
-			"role":              model.RoleSuperAdmin,
-			"password_hash":     hash,
-			"is_email_verified": true,
-		})
-		log.Println("✓ Akun 'admin' berhasil disinkronkan ke role: super_admin")
-	}
 
-	// Create user with NIK 'adminpmb' for Panitia PMB (Standard Admin) or update role to admin_pmb if exists
-	panitiaIdx := crypto.BlindIndex("adminpmb")
-	var countPanitiaNIK int64
-	db.Model(&model.User{}).Where("email = ? OR nik_idx = ? OR nik = ?", "panitia@staici.ac.id", panitiaIdx, "adminpmb").Count(&countPanitiaNIK)
-	if countPanitiaNIK == 0 {
-		panitiaUser := model.User{
-			Email:           "panitia@staici.ac.id",
-			PasswordHash:    hash,
-			NamaLengkap:     "Ust. Ahmad Fauzan",
-			NoHP:            "085233432222",
-			NIK:             "adminpmb",
-			Role:            model.RoleAdminPMB,
-			IsEmailVerified: true,
-		}
-		db.Create(&panitiaUser)
-		log.Println("✓ Akun default Panitia PMB dibuat: username (NIK): adminpmb / password: adminpmb123")
-	} else {
-		db.Model(&model.User{}).Where("email = ? OR nik_idx = ? OR nik = ?", "panitia@staici.ac.id", panitiaIdx, "adminpmb").Updates(map[string]interface{}{
-			"role":              model.RoleAdminPMB,
-			"password_hash":     hash,
-			"is_email_verified": true,
-		})
-		log.Println("✓ Akun 'adminpmb' berhasil disinkronkan ke role: admin_pmb")
+	adminUser := model.User{
+		Email:           "admin@staici.ac.id",
+		PasswordHash:    hash,
+		NamaLengkap:     "Administrator PMB STAICI",
+		NoHP:            "085233432221",
+		NIK:             "admin",
+		Role:            model.RoleSuperAdmin,
+		IsEmailVerified: true,
 	}
+	db.Create(&adminUser)
+	log.Println("✓ Akun default Super Admin dibuat: username (NIK): admin / password: adminpmb123")
 
-	// Update existing admin@staicisitubondo.ac.id if exists
-	var existingUser model.User
-	if err := db.Where("email = ?", "admin@staicisitubondo.ac.id").First(&existingUser).Error; err == nil {
-		existingUser.PasswordHash = hash
-		existingUser.Role = model.RoleSuperAdmin
-		db.Save(&existingUser)
+	panitiaUser := model.User{
+		Email:           "panitia@staici.ac.id",
+		PasswordHash:    hash,
+		NamaLengkap:     "Ust. Ahmad Fauzan",
+		NoHP:            "085233432222",
+		NIK:             "adminpmb",
+		Role:            model.RoleAdminPMB,
+		IsEmailVerified: true,
 	}
+	db.Create(&panitiaUser)
+	log.Println("✓ Akun default Panitia PMB dibuat: username (NIK): adminpmb / password: adminpmb123")
 }
 
 func seedSettingsDefault(db *gorm.DB) {
@@ -300,93 +269,70 @@ func seedSettingsDefault(db *gorm.DB) {
 			AlamatKampus:           "Jl. Raya Panji No. 12, Situbondo, Jawa Timur",
 		}
 		db.Create(&settings)
-	} else {
-		// Update existing row if instructions are empty
-		var existing model.PengaturanSistem
-		if err := db.First(&existing).Error; err == nil {
-			updated := false
-			if existing.PetunjukPembayaran == "" {
-				existing.PetunjukPembayaran = defaultPetunjuk
-				updated = true
-			}
-			if existing.RegulasiBuktiBayar == "" {
-				existing.RegulasiBuktiBayar = defaultRegulasi
-				updated = true
-			}
-			if existing.BatasWaktuKonfirmasi == "" {
-				existing.BatasWaktuKonfirmasi = "1x24 Jam Kerja"
-				updated = true
-			}
-			if existing.PersyaratanPendaftaran == "" {
-				existing.PersyaratanPendaftaran = defaultPersyaratan
-				updated = true
-			}
-			defaultJalurJSON := `[{"id":"reguler","nama":"Jalur Masuk Reguler (Mandiri)","badge":"Jalur Reguler","deskripsi":"Terbuka bagi seluruh lulusan SMA/MA/SMK/Pondok Pesantren sederajat tanpa batasan tahun kelulusan. Proses seleksi berkas administrasi dan wawancara.","is_aktif":true},{"id":"kip","nama":"Jalur Beasiswa KIP-Kuliah (Pemerintah)","badge":"Beasiswa KIP-Kuliah","deskripsi":"Khusus bagi calon mahasiswa berprestasi dari keluarga pemegang KIP/KKS/PKH atau terdata dalam DTKS Kemensos RI. Bebas biaya pendaftaran dan subsidi UKT.","is_aktif":true}]`
-			defaultProdiJSON := `[{"prodi_id":1,"kode":"MPI","nama":"Manajemen Pendidikan Islam","deskripsi_singkat":"Mencetak sarjana yang menguasai tata kelola kelembagaan pendidikan Islam modern, kepemimpinan transformasional, dan sistem administrasi sekolah/madrasah unggul.","badge_jenjang":"Jenjang S1","badge_gelar":"Gelar Sarjana Pendidikan (S.Pd.)","badge_akreditasi":"Terakreditasi BAN-PT"},{"prodi_id":2,"kode":"AS","nama":"Ahwal Al-Syakhsiyah (Hukum Keluarga Islam)","deskripsi_singkat":"Fokus pada penguasaan hukum perdata Islam, advokasi, mediasi peradilan agama, dan pembinaan keluarga sakinah.","badge_jenjang":"Jenjang S1","badge_gelar":"Gelar Sarjana Hukum (S.H.)","badge_akreditasi":"Terakreditasi BAN-PT"},{"prodi_id":3,"kode":"KPI","nama":"Komunikasi dan Penyiaran Islam","deskripsi_singkat":"Mencetak praktisi media, jurnalis cyber, broadcaster, content creator, dan humas profesional berbasis nilai Islam.","badge_jenjang":"Jenjang S1","badge_gelar":"Gelar Sarjana Sosial (S.Sos.)","badge_akreditasi":"Terakreditasi BAN-PT"}]`
-
-			if !strings.HasPrefix(existing.JalurPendaftaranInfo, "[") {
-				existing.JalurPendaftaranInfo = defaultJalurJSON
-				updated = true
-			}
-			if existing.HomepageProdiList == "" {
-				existing.HomepageProdiList = defaultProdiJSON
-				updated = true
-			}
-			if updated {
-				db.Save(&existing)
-			}
-		}
 	}
 }
 
 func seedFAQDefault(db *gorm.DB) {
+	defaultFAQs := []model.FAQ{
+		{
+			Kategori:     "Pendaftaran",
+			Pertanyaan:   "Kapan waktu pendaftaran mahasiswa baru (PMB) STAICI dibuka?",
+			PertanyaanEN: "When is the new student admission (PMB) registration at STAICI open?",
+			Jawaban:      "Pendaftaran dibuka melalui beberapa gelombang sepanjang tahun akademik berjalan. Silakan cek tabel Gelombang aktif pada halaman beranda atau dashboard untuk melihat tanggal buka dan tutupnya.",
+			JawabanEN:    "Registration opens in several waves throughout the academic year. Please refer to the active Admission Waves table on the homepage or dashboard for specific opening and closing dates.",
+			Urutan:       1,
+			IsAktif:      true,
+		},
+		{
+			Kategori:     "Pendaftaran",
+			Pertanyaan:   "Apakah pendaftaran PMB STAICI dapat dilakukan secara online sepenuhnya?",
+			PertanyaanEN: "Can the STAICI PMB admission process be done completely online?",
+			Jawaban:      "Ya, calon mahasiswa dapat melakukan registrasi akun, verifikasi email/OTP, pengisian biodata EMIS/Kopertais, unggah berkas, dan konfirmasi pembayaran secara online melalui website resmi ini.",
+			JawabanEN:    "Yes, prospective students can register an account, verify their email/OTP, complete the EMIS/Kopertais biodata, upload documents, and confirm payment online through this official portal.",
+			Urutan:       2,
+			IsAktif:      true,
+		},
+		{
+			Kategori:     "Berkas",
+			Pertanyaan:   "Bagaimana jika berkas saya dinyatakan tidak sah / perlu perbaikan?",
+			PertanyaanEN: "What if my submitted documents are invalid or require correction?",
+			Jawaban:      "Admin akan memberikan catatan alasan penolakan pada dashboard akun Anda. Anda dapat mengunggah ulang berkas revisi yang benar sebelum batas gelombang berakhir.",
+			JawabanEN:    "The admissions administrator will provide notes specifying the reason for rejection on your dashboard. You may re-upload the revised document before the wave closing deadline.",
+			Urutan:       3,
+			IsAktif:      true,
+		},
+		{
+			Kategori:     "Pembayaran",
+			Pertanyaan:   "Berapa lama proses verifikasi pembayaran biaya pendaftaran?",
+			PertanyaanEN: "How long does it take to verify the registration fee payment?",
+			Jawaban:      "Proses verifikasi oleh Tim Keuangan PMB memerlukan waktu maksimal 1x24 jam kerja setelah Anda mengunggah bukti transfer yang sah dan jelas.",
+			JawabanEN:    "The verification process by the PMB Finance Team takes a maximum of 1x24 business hours after you upload a clear and valid transfer receipt.",
+			Urutan:       4,
+			IsAktif:      true,
+		},
+		{
+			Kategori:     "Beasiswa",
+			Pertanyaan:   "Apakah tersedia jalur beasiswa KIP-Kuliah di STAI Cendekia Insani?",
+			PertanyaanEN: "Is the KIP-Kuliah scholarship track available at STAI Cendekia Insani?",
+			Jawaban:      "Ya, STAICI menyediakan jalur beasiswa KIP-Kuliah bagi calon mahasiswa berprestasi dari keluarga kurang mampu. Pastikan Anda mengunggah berkas KIP/KKS/PKH saat pendaftaran.",
+			JawabanEN:    "Yes, STAICI provides the KIP-Kuliah scholarship track for high-achieving applicants from underprivileged families. Please ensure you upload your KIP/KKS/PKH card upon registration.",
+			Urutan:       5,
+			IsAktif:      true,
+		},
+		{
+			Kategori:     "Layanan",
+			Pertanyaan:   "Siapa yang dapat saya hubungi jika mengalami kendala saat mendaftar?",
+			PertanyaanEN: "Who can I contact if I encounter difficulties during registration?",
+			Jawaban:      "Anda dapat menghubungi nomor WhatsApp Customer Service PMB di 0852-3343-2221 atau email pmb@staicisitubondo.ac.id pada jam layanan kerja (Senin - Sabtu: 08.00 - 16.00 WIB).",
+			JawabanEN:    "You can reach our PMB Admissions Helpdesk via WhatsApp at 0852-3343-2221 or email pmb@staicisitubondo.ac.id during office hours (Monday - Saturday: 08:00 - 16:00 WIB).",
+			Urutan:       6,
+			IsAktif:      true,
+		},
+	}
+
 	var count int64
 	db.Model(&model.FAQ{}).Count(&count)
 	if count == 0 {
-		defaultFAQs := []model.FAQ{
-			{
-				Kategori:   "Pendaftaran",
-				Pertanyaan: "Kapan waktu pendaftaran mahasiswa baru (PMB) STAICI dibuka?",
-				Jawaban:    "Pendaftaran dibuka melalui beberapa gelombang sepanjang tahun akademik berjalan. Silakan cek tabel Gelombang aktif pada halaman beranda atau dashboard untuk melihat tanggal buka dan tutupnya.",
-				Urutan:     1,
-				IsAktif:    true,
-			},
-			{
-				Kategori:   "Pendaftaran",
-				Pertanyaan: "Apakah pendaftaran PMB STAICI dapat dilakukan secara online sepenuhnya?",
-				Jawaban:    "Ya, calon mahasiswa dapat melakukan registrasi akun, verifikasi email/OTP, pengisian biodata EMIS/Kopertais, unggah berkas, dan konfirmasi pembayaran secara online melalui website resmi ini.",
-				Urutan:     2,
-				IsAktif:    true,
-			},
-			{
-				Kategori:   "Berkas",
-				Pertanyaan: "Bagaimana jika berkas saya dinyatakan tidak sah / perlu perbaikan?",
-				Jawaban:    "Admin akan memberikan catatan alasan penolakan pada dashboard akun Anda. Anda dapat mengunggah ulang berkas revisi yang benar sebelum batas gelombang berakhir.",
-				Urutan:     3,
-				IsAktif:    true,
-			},
-			{
-				Kategori:   "Pembayaran",
-				Pertanyaan: "Berapa lama proses verifikasi pembayaran biaya pendaftaran?",
-				Jawaban:    "Proses verifikasi oleh Tim Keuangan PMB memerlukan waktu maksimal 1x24 jam kerja setelah Anda mengunggah bukti transfer yang sah dan jelas.",
-				Urutan:     4,
-				IsAktif:    true,
-			},
-			{
-				Kategori:   "Beasiswa",
-				Pertanyaan: "Apakah tersedia jalur beasiswa KIP-Kuliah di STAI Cendekia Insani?",
-				Jawaban:    "Ya, STAICI menyediakan jalur beasiswa KIP-Kuliah bagi calon mahasiswa berprestasi dari keluarga kurang mampu. Pastikan Anda mengunggah berkas KIP/KKS/PKH saat pendaftaran.",
-				Urutan:     5,
-				IsAktif:    true,
-			},
-			{
-				Kategori:   "Layanan",
-				Pertanyaan: "Siapa yang dapat saya hubungi jika mengalami kendala saat mendaftar?",
-				Jawaban:    "Anda dapat menghubungi nomor WhatsApp Customer Service PMB di 0852-3343-2221 atau email pmb@staicisitubondo.ac.id pada jam layanan kerja (Senin - Sabtu: 08.00 - 16.00 WIB).",
-				Urutan:     6,
-				IsAktif:    true,
-			},
-		}
 		for _, f := range defaultFAQs {
 			db.Create(&f)
 		}
@@ -430,36 +376,52 @@ func seedRekeningPembayaran(db *gorm.DB) {
 func seedJalurPendaftaran(db *gorm.DB) {
 	var count int64
 	db.Model(&model.JalurPendaftaran{}).Count(&count)
-	if count == 0 {
-		jalurs := []model.JalurPendaftaran{
-			{
-				Kode:             "reguler",
-				Nama:             "Jalur Masuk Reguler (Mandiri)",
-				BadgeText:        "Jalur Reguler",
-				Deskripsi:        "Terbuka bagi seluruh lulusan SMA/MA/SMK/Pondok Pesantren sederajat tanpa batasan tahun kelulusan. Proses seleksi berkas administrasi dan wawancara.",
-				SyaratKhusus:     "Ijazah/SKL SLTA sederajat dan bukti pembayaran biaya pendaftaran.",
-				BebasBiaya:       false,
-				TampilDiHomepage: true,
-				IsAktif:          true,
-				Urutan:           1,
-			},
-			{
-				Kode:             "kip-kuliah",
-				Nama:             "Jalur Beasiswa KIP-Kuliah (Pemerintah)",
-				BadgeText:        "Beasiswa KIP-Kuliah",
-				Deskripsi:        "Khusus bagi calon mahasiswa berprestasi dari keluarga pemegang KIP/KKS/PKH atau terdata dalam DTKS Kemensos RI. Bebas biaya pendaftaran dan subsidi UKT penuh.",
-				SyaratKhusus:     "Melampirkan Kartu KIP / KKS / PKH atau Surat Keterangan Tidak Mampu (SKTM).",
-				BebasBiaya:       true,
-				TampilDiHomepage: true,
-				IsAktif:          true,
-				Urutan:           2,
-			},
-		}
-		for _, j := range jalurs {
+	if count > 0 {
+		return
+	}
+
+	jalurs := []model.JalurPendaftaran{
+		{
+			Kode:             "reguler",
+			Nama:             "Jalur Masuk Reguler (Mandiri)",
+			BadgeText:        "Jalur Reguler",
+			Deskripsi:        "Terbuka bagi seluruh lulusan SMA/MA/SMK/Pondok Pesantren sederajat tanpa batasan tahun kelulusan. Proses seleksi berkas administrasi dan wawancara.",
+			SyaratKhusus:     "Ijazah/SKL SLTA sederajat dan bukti pembayaran biaya pendaftaran.",
+			BebasBiaya:       false,
+			TampilDiHomepage: true,
+			IsAktif:          true,
+			Urutan:           1,
+		},
+		{
+			Kode:             "kip-kuliah",
+			Nama:             "Jalur Beasiswa KIP-Kuliah (Pemerintah)",
+			BadgeText:        "Beasiswa KIP-Kuliah",
+			Deskripsi:        "Khusus bagi calon mahasiswa berprestasi dari keluarga pemegang KIP/KKS/PKH atau terdata dalam DTKS Kemensos RI. Bebas biaya pendaftaran dan subsidi UKT penuh.",
+			SyaratKhusus:     "Melampirkan Kartu KIP / KKS / PKH atau Surat Keterangan Tidak Mampu (SKTM).",
+			BebasBiaya:       true,
+			TampilDiHomepage: true,
+			IsAktif:          true,
+			Urutan:           2,
+		},
+		{
+			Kode:             "prestasi",
+			Nama:             "Jalur Beasiswa Prestasi & Tahfidz",
+			BadgeText:        "Beasiswa Prestasi / Tahfidz",
+			Deskripsi:        "Apresiasi khusus bagi penghafal Al-Qur'an (minimal 3 Juz) atau juara kejuaraan akademik, sains, seni, dan olahraga tingkat Kab/Provinsi/Nasional.",
+			SyaratKhusus:     "Syahadah Tahfidz Al-Qur'an atau Piagam/Sertifikat Juara Kejuaraan Resmi.",
+			BebasBiaya:       false,
+			TampilDiHomepage: true,
+			IsAktif:          true,
+			Urutan:           3,
+		},
+	}
+	for _, j := range jalurs {
+		var existing model.JalurPendaftaran
+		if err := db.Where("kode = ?", j.Kode).First(&existing).Error; err != nil {
 			db.Create(&j)
 		}
-		log.Println("✓ Seed Master Data Jalur Pendaftaran berhasil.")
 	}
+	log.Println("✓ Seed Master Data Jalur Pendaftaran berhasil disinkronkan.")
 }
 
 func seedTataCaraPendaftaran(db *gorm.DB) {
@@ -635,6 +597,13 @@ func seedPersyaratanDokumen(db *gorm.DB) {
 }
 
 func seedRBACDefault(db *gorm.DB) {
+	var roleCount, menuCount int64
+	db.Model(&model.RoleModel{}).Count(&roleCount)
+	db.Model(&model.Menu{}).Count(&menuCount)
+	if roleCount > 0 && menuCount > 0 {
+		return
+	}
+
 	// Bersihkan entri menu dan grup yang sebelumnya sempat ter-soft delete agar tabel database benar-benar bersih
 	db.Unscoped().Where("deleted_at IS NOT NULL").Delete(&model.Menu{})
 	db.Unscoped().Where("deleted_at IS NOT NULL").Delete(&model.MenuGroup{})
@@ -982,21 +951,7 @@ func seedBasicPendaftar(db *gorm.DB, uploadDir string) {
 		}
 	}
 
-	// Normalisasi seluruh pendaftar yang ada di database agar berstatus Menunggu Verifikasi
-	db.Model(&model.Pendaftar{}).Where("deleted_at IS NULL").Updates(map[string]interface{}{
-		"status_pendaftaran": model.StatusMenungguVerifikasi,
-		"is_locked":          true,
-	})
-	db.Model(&model.Berkas{}).Where("id > 0").Updates(map[string]interface{}{
-		"status_verifikasi": model.StatusBerkasPending,
-		"catatan_admin":     "",
-	})
-	db.Model(&model.Pembayaran{}).Where("id > 0").Updates(map[string]interface{}{
-		"status":           model.StatusBayarMenungguVerifikasi,
-		"alasan_penolakan": "",
-	})
-
-	log.Println("✓ Seed Pendaftar Dummy Basic (Menunggu Verifikasi & Berkas Lengkap) aktif.")
+	log.Println("✓ Seed Pendaftar Dummy Basic selesai.")
 }
 
 func createSampleDummyFiles(baseDir string) {
@@ -1084,6 +1039,12 @@ func createDummyPNG(filePath string, width, height int, baseColor color.RGBA) {
 // seedSiteTranslations menyuntikkan seluruh teks terjemahan default (ID & EN) ke tabel site_translations.
 // Hanya dijalankan jika tabel masih kosong, agar perubahan admin tidak tertimpa.
 func seedSiteTranslations(db *gorm.DB) {
+	var count int64
+	db.Model(&model.SiteTranslation{}).Count(&count)
+	if count > 0 {
+		return
+	}
+
 	log.Println("📝 Memeriksa dan menyinkronkan teks terjemahan default (site_translations)...")
 
 	type entry struct {
