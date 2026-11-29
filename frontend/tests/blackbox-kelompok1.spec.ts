@@ -45,8 +45,9 @@ test.describe('Black Box Testing - Kelompok 1: Navigasi, Informasi Publik, & Lan
     // 1. Verifikasi judul prodi tampil
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/Manajemen Pendidikan Islam/i);
 
-    // 2. Verifikasi informasi gelar akademik (S.Pd.)
-    await expect(page.getByText(/S\.Pd/i).first()).toBeVisible();
+    // 2. Verifikasi informasi gelar akademik (dinamis dari DB CMS: S.Pd. / S.Ag.)
+    await expect(page.getByRole('heading', { name: /Gelar Akademik/i })).toBeVisible();
+    await expect(page.getByText(/S\.Pd|S\.Ag|Sarjana/i).first()).toBeVisible();
 
     // 3. Verifikasi bagian profil/karir atau kurikulum
     await expect(page.getByText(/Prospek Karir|Profil Lulusan|Tentang Program Studi/i).first()).toBeVisible();

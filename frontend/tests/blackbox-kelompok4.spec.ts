@@ -10,6 +10,7 @@ const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:8080';
 test.describe('Black Box Testing - Kelompok 4: Panel Admin, Verifikasi, & Seleksi', () => {
 
   let adminToken = '';
+  let targetPendaftarId: number = 11;
 
   test.beforeAll(async ({ request }) => {
     const adminUser = process.env.TEST_ADMIN_USERNAME || 'admin';
@@ -22,6 +23,17 @@ test.describe('Black Box Testing - Kelompok 4: Panel Admin, Verifikasi, & Seleks
     const body = await loginRes.json();
     adminToken = body.data?.token;
     expect(adminToken).toBeDefined();
+
+    // Resolusi dinamis ID pendaftar (Ahmad Fauzi Ridwan) agar tidak bergantung pada auto-increment ID 11
+    const listRes = await request.get(`${API_BASE_URL}/api/v1/admin/pendaftar?search=Fauzi&page=1&per_page=10`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    if (listRes.status() === 200) {
+      const listData = (await listRes.json()).data;
+      if (Array.isArray(listData) && listData.length > 0 && listData[0].id) {
+        targetPendaftarId = listData[0].id;
+      }
+    }
   });
 
   // ==========================================
@@ -71,8 +83,8 @@ test.describe('Black Box Testing - Kelompok 4: Panel Admin, Verifikasi, & Seleks
   // TC_BB_027: Melihat dokumen milik calon mahasiswa melalui CMS
   // ==========================================
   test('TC_BB_027: Melihat dokumen milik calon mahasiswa melalui CMS', async ({ request }) => {
-    // Ambil detail pendaftar 11
-    const detailRes = await request.get(`${API_BASE_URL}/api/v1/admin/pendaftar/11`, {
+    // Ambil detail pendaftar target
+    const detailRes = await request.get(`${API_BASE_URL}/api/v1/admin/pendaftar/${targetPendaftarId}`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     expect(detailRes.status()).toBe(200);
@@ -94,14 +106,15 @@ test.describe('Black Box Testing - Kelompok 4: Panel Admin, Verifikasi, & Seleks
   // TC_BB_028: Menyetujui dokumen persyaratan calon mahasiswa
   // ==========================================
   test('TC_BB_028: Menyetujui dokumen persyaratan calon mahasiswa', async ({ request }) => {
-    const detailRes = await request.get(`${API_BASE_URL}/api/v1/admin/pendaftar/11`, {
+    const detailRes = await request.get(`${API_BASE_URL}/api/v1/admin/pendaftar/${targetPendaftarId}`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
+    expect(detailRes.status()).toBe(200);
     const detail = (await detailRes.json()).data;
     const berkasId = detail.berkas[0].id;
 
     // Setujui berkas via PUT
-    const approveRes = await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/11/verifikasi-berkas`, {
+    const approveRes = await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/${targetPendaftarId}/verifikasi-berkas`, {
       headers: { Authorization: `Bearer ${adminToken}` },
       data: {
         berkas_id: berkasId,
@@ -119,14 +132,15 @@ test.describe('Black Box Testing - Kelompok 4: Panel Admin, Verifikasi, & Seleks
   // TC_BB_029: Menolak dokumen persyaratan yang tidak sesuai beserta alasan
   // ==========================================
   test('TC_BB_029: Menolak dokumen persyaratan yang tidak sesuai beserta alasan', async ({ request }) => {
-    const detailRes = await request.get(`${API_BASE_URL}/api/v1/admin/pendaftar/11`, {
+    const detailRes = await request.get(`${API_BASE_URL}/api/v1/admin/pendaftar/${targetPendaftarId}`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
+    expect(detailRes.status()).toBe(200);
     const detail = (await detailRes.json()).data;
     const berkasId = detail.berkas[0].id;
 
     // Tolak berkas via PUT
-    const rejectRes = await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/11/verifikasi-berkas`, {
+    const rejectRes = await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/${targetPendaftarId}/verifikasi-berkas`, {
       headers: { Authorization: `Bearer ${adminToken}` },
       data: {
         berkas_id: berkasId,
@@ -140,7 +154,7 @@ test.describe('Black Box Testing - Kelompok 4: Panel Admin, Verifikasi, & Seleks
     expect(body.data?.berkas?.status_verifikasi).toBe('invalid');
 
     // Kembalikan ke valid agar data kembali bersih
-    await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/11/verifikasi-berkas`, {
+    await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/${targetPendaftarId}/verifikasi-berkas`, {
       headers: { Authorization: `Bearer ${adminToken}` },
       data: {
         berkas_id: berkasId,
@@ -154,11 +168,18 @@ test.describe('Black Box Testing - Kelompok 4: Panel Admin, Verifikasi, & Seleks
   // TC_BB_030: Memverifikasi pembayaran calon mahasiswa
   // ==========================================
   test('TC_BB_030: Memverifikasi pembayaran calon mahasiswa', async ({ request }) => {
-    // Setujui pembayaran pendaftar 11 via PUT
-    const verifyPayRes = await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/11/verifikasi-pembayaran`, {
+    const detailRes = await request.get(`${API_BASE_URL}/api/v1/admin/pendaftar/${targetPendaftarId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(detailRes.status()).toBe(200);
+    const detail = (await detailRes.json()).data;
+    const pembayaranId = detail.pembayaran?.[0]?.id || targetPendaftarId;
+
+    // Setujui pembayaran pendaftar via PUT
+    const verifyPayRes = await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/${targetPendaftarId}/verifikasi-pembayaran`, {
       headers: { Authorization: `Bearer ${adminToken}` },
       data: {
-        pembayaran_id: 11,
+        pembayaran_id: pembayaranId,
         status: 'diterima',
         alasan_penolakan: '',
       },
@@ -176,7 +197,7 @@ test.describe('Black Box Testing - Kelompok 4: Panel Admin, Verifikasi, & Seleks
     const nilaiUjian = 88.5;
     const nilaiWawancara = 90.0;
 
-    const seleksiRes = await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/11/status-seleksi`, {
+    const seleksiRes = await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/${targetPendaftarId}/status-seleksi`, {
       headers: { Authorization: `Bearer ${adminToken}` },
       data: {
         status: 'lolos_seleksi',
