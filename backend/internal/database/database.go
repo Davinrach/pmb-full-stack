@@ -85,6 +85,7 @@ func InitDB(cfg *config.Config) (*gorm.DB, error) {
 		&model.Menu{},
 		&model.RoleMenu{},
 		&model.SiteTranslation{},
+		&model.VisitorLog{},
 	)
 	if err != nil {
 		return nil, fmt.Errorf("gagal migrasi skema tabel: %w", err)
@@ -682,9 +683,10 @@ func seedRBACDefault(db *gorm.DB) {
 		{MenuGroupID: groupMenuUtama.ID, Nama: "Pendaftar PMB", Key: "pendaftar", Icon: "Users", URL: "pendaftar", BadgeText: "128", Urutan: 1, IsAktif: true},
 		{MenuGroupID: groupMenuUtama.ID, Nama: "Seleksi & Penerimaan", Key: "seleksi", Icon: "Award", URL: "seleksi", Urutan: 2, IsAktif: true},
 		// Alat & Integrasi
-		{MenuGroupID: groupAlat.ID, Nama: "Export Data", Key: "export", Icon: "Download", URL: "export", Urutan: 1, IsAktif: true},
-		{MenuGroupID: groupAlat.ID, Nama: "Sinkronisasi EMIS", Key: "emis", Icon: "RefreshCw", URL: "emis", Urutan: 2, IsAktif: true},
-		{MenuGroupID: groupAlat.ID, Nama: "Log Audit", Key: "logs", Icon: "History", URL: "logs", Urutan: 3, IsAktif: true},
+		{MenuGroupID: groupAlat.ID, Nama: "Analitik & Pengunjung", Key: "analytics", Icon: "BarChart3", URL: "analytics", Urutan: 1, IsAktif: true},
+		{MenuGroupID: groupAlat.ID, Nama: "Export Data", Key: "export", Icon: "Download", URL: "export", Urutan: 2, IsAktif: true},
+		{MenuGroupID: groupAlat.ID, Nama: "Sinkronisasi EMIS", Key: "emis", Icon: "RefreshCw", URL: "emis", Urutan: 3, IsAktif: true},
+		{MenuGroupID: groupAlat.ID, Nama: "Log Audit", Key: "logs", Icon: "History", URL: "logs", Urutan: 4, IsAktif: true},
 		// CMS / Content Management System
 		{MenuGroupID: groupPengaturan.ID, Nama: "Homepage", Key: "homepage", Icon: "Home", URL: "homepage", Urutan: 1, IsAktif: true},
 		{MenuGroupID: groupPengaturan.ID, Nama: "Program Studi", Key: "prodi", Icon: "Layers", URL: "prodi", Urutan: 2, IsAktif: true},

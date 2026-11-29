@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Printer, RefreshCw, AlertCircle, CheckCircle2, ShieldCheck, QrCode, Award } from "lucide-react";
 import QRCode from "qrcode";
 import { api, authStorage, fetchBerkasBlobUrl } from "@/lib/api";
+import { trackGAEvent } from "@/lib/analytics";
 
 function TtdStempelPanitia({
   isApproved,
@@ -212,6 +213,9 @@ function CetakKartuContent() {
       );
       return;
     }
+    trackGAEvent("cetak_dokumen", {
+      document_type: isKelulusanMode ? "bukti_kelulusan" : "kartu_peserta",
+    });
     window.print();
   };
 

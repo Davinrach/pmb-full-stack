@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"os"
 	"strings"
 
 	"pmb-staici-backend/internal/database"
@@ -129,11 +130,15 @@ func (h *PublicHandler) GetSettings(c *gin.Context) {
 			"batas_waktu_konfirmasi": "1x24 Jam Kerja",
 			"persyaratan_pendaftaran": "KK, KTP, Ijazah/SKL, Pas Foto 3x4, Bukti Transfer",
 			"jalur_pendaftaran_info":   "Reguler & KIP-Kuliah",
-			"no_whatsapp_cs":           "085233432221",
+			"no_whatsapp_cs":          "085233432221",
 			"email_cs":                "pmb@staicisitubondo.ac.id",
 			"alamat_kampus":           "Jl. Raya Panji No. 12, Situbondo, Jawa Timur",
+			"google_analytics_id":     strings.TrimSpace(os.Getenv("GA4_MEASUREMENT_ID")),
 		})
 		return
+	}
+	if strings.TrimSpace(settings.GoogleAnalyticsID) == "" {
+		settings.GoogleAnalyticsID = strings.TrimSpace(os.Getenv("GA4_MEASUREMENT_ID"))
 	}
 	response.Success(c, http.StatusOK, "Pengaturan sistem publik", settings)
 }

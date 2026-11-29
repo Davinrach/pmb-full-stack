@@ -25,6 +25,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api, authStorage, openProtectedBerkas } from "@/lib/api";
+import { trackGAEvent } from "@/lib/analytics";
 
 const PEKERJAAN_OPTIONS = [
   "Tidak Bekerja",
@@ -550,6 +551,9 @@ function FormulirPendaftaranContent() {
     setErrorMessage("");
     try {
       const res = await api.post("/pendaftar/submit");
+      trackGAEvent("submit_pendaftaran", {
+        jalur: pendaftar?.jalur_pendaftaran || "Reguler",
+      });
       alert(`Pendaftaran Berhasil Disubmit!\nNomor Registrasi Anda: ${res.data.nomor_pendaftaran}`);
       
       const hasPayment = Array.isArray(pendaftar?.pembayaran) && pendaftar.pembayaran.some(

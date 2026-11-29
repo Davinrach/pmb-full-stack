@@ -76,8 +76,10 @@ import {
   Globe,
   Languages,
   Menu,
+  BarChart3,
 } from "lucide-react";
 import { api, authStorage, getFileUrl, openProtectedBerkas } from "@/lib/api";
+import AdminAnalyticsPanel from "@/components/AdminAnalyticsPanel";
 
 // Lucide Icon Component Map
 const LUCIDE_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -96,7 +98,7 @@ const LUCIDE_ICON_MAP: Record<string, React.ComponentType<{ className?: string }
   Home, Building2, Phone, Mail, Headphones, MessageSquare,
   CheckCircle2, AlertCircle, HelpCircle, Sparkles, Zap,
   Search, Eye, MapPin, Share2, FolderPlus, ListChecks, Info,
-  Globe, Languages,
+  Globe, Languages, BarChart3,
 };
 
 // Curated Lucide Icon list with tags and keywords for instant search
@@ -128,6 +130,7 @@ const LUCIDE_ICON_LIST = [
   { name: "History", label: "History (Riwayat/Audit)", category: "Waktu", keywords: ["riwayat", "log", "audit", "jejak", "aktivitas"] },
 
   // Sistem & Integrasi
+  { name: "BarChart3", label: "BarChart3 (Analitik & Pengunjung)", category: "Sistem", keywords: ["analytics", "analitik", "pengunjung", "statistik", "grafik", "google"] },
   { name: "RefreshCw", label: "RefreshCw (Sinkronisasi)", category: "Sistem", keywords: ["sinkronisasi", "sinkron", "emis", "kopertais", "pddikti", "refresh", "update"] },
   { name: "Download", label: "Download (Unduh/Export)", category: "Sistem", keywords: ["unduh", "download", "export", "ekspor", "excel", "csv"] },
   { name: "Database", label: "Database (Basis Data)", category: "Sistem", keywords: ["database", "data", "server", "master", "penyimpanan"] },
@@ -758,6 +761,7 @@ export default function AdminCMSDashboardPage() {
     jam_operasional: string;
     jam_operasional_en?: string;
     homepage_prodi_list?: string;
+    google_analytics_id?: string;
   }>({
     banner_title: "Pusat Pendaftaran Mahasiswa Baru & Informasi Program Studi",
     banner_subtitle:
@@ -3303,7 +3307,9 @@ export default function AdminCMSDashboardPage() {
                                 ? "Manajemen Role & Menu RBAC"
                                 : activeTab === "logs"
                                   ? "Log Aktivitas & Audit"
-                                  : "Data Pendaftar PMB"}
+                                  : activeTab === "analytics"
+                                    ? "Analitik & Pengunjung Website"
+                                    : "Data Pendaftar PMB"}
               </h2>
               <p className="text-xs text-slate-500 mt-1">
                 {activeTab === "export"
@@ -3324,7 +3330,9 @@ export default function AdminCMSDashboardPage() {
                                 ? "Pengaturan hak akses, grup menu, dan matriks wewenang akun administrator."
                                 : activeTab === "logs"
                                   ? "Catatan rekam jejak aktivitas operasional dan tindakan administrator."
-                                  : "Daftar seluruh calon mahasiswa baru yang terdaftar di sistem PMB STAICI."}
+                                  : activeTab === "analytics"
+                                    ? "Pantau statistik kunjungan portal secara langsung serta kelola integrasi Google Analytics 4 (GA4)."
+                                    : "Daftar seluruh calon mahasiswa baru yang terdaftar di sistem PMB STAICI."}
               </p>
             </div>
 
@@ -6505,6 +6513,14 @@ export default function AdminCMSDashboardPage() {
                 </div>
               </div>
             </div>
+          )}
+
+          {/* TAB CONTENT: ANALITIK & STATISTIK PENGUNJUNG */}
+          {activeTab === "analytics" && (
+            <AdminAnalyticsPanel
+              initialGaId={settings.google_analytics_id || ""}
+              onGaIdSaved={(nextId) => setSettings((prev) => ({ ...prev, google_analytics_id: nextId }))}
+            />
           )}
 
           {/* TAB CONTENT: SINKRONISASI EMIS */}

@@ -264,6 +264,7 @@ type PengaturanSistem struct {
 	JamOperasional         string    `gorm:"type:varchar(150)" json:"jam_operasional"`
 	JamOperasionalEN       string    `gorm:"type:varchar(150)" json:"jam_operasional_en"`
 	HomepageProdiList      string    `gorm:"type:longtext" json:"homepage_prodi_list"`
+	GoogleAnalyticsID      string    `gorm:"type:varchar(64)" json:"google_analytics_id"`
 	UpdatedAt              time.Time `json:"updated_at"`
 }
 
@@ -562,4 +563,18 @@ func (ot *OrangTua) AfterFind(tx *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+// VisitorLog mencatat kunjungan halaman portal secara anonim (tanpa PII) untuk statistik admin.
+type VisitorLog struct {
+	ID             uint      `gorm:"primaryKey" json:"id"`
+	VisitorID      string    `gorm:"type:varchar(64);index;not null" json:"visitor_id"`
+	Path           string    `gorm:"type:varchar(255);index;not null" json:"path"`
+	PageTitle      string    `gorm:"type:varchar(255)" json:"page_title"`
+	Referrer       string    `gorm:"type:varchar(255)" json:"referrer"`
+	ReferrerDomain string    `gorm:"type:varchar(120);index" json:"referrer_domain"`
+	DeviceType     string    `gorm:"type:varchar(30);index" json:"device_type"`
+	Browser        string    `gorm:"type:varchar(50)" json:"browser"`
+	OS             string    `gorm:"type:varchar(50)" json:"os"`
+	VisitedAt      time.Time `gorm:"index;not null" json:"visited_at"`
 }

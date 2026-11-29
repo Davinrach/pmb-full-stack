@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -744,9 +745,10 @@ type SettingsRequest struct {
 	EmailCS                string `json:"email_cs"`
 	AlamatKampus           string `json:"alamat_kampus"`
 	AlamatKampusEN         string `json:"alamat_kampus_en"`
-	JamOperasional         string `json:"jam_operasional"`
-	JamOperasionalEN       string `json:"jam_operasional_en"`
-	HomepageProdiList      string `json:"homepage_prodi_list"`
+	JamOperasional         string  `json:"jam_operasional"`
+	JamOperasionalEN       string  `json:"jam_operasional_en"`
+	HomepageProdiList      string  `json:"homepage_prodi_list"`
+	GoogleAnalyticsID      *string `json:"google_analytics_id"`
 }
 
 func (h *AdminHandler) GetSettings(c *gin.Context) {
@@ -755,6 +757,9 @@ func (h *AdminHandler) GetSettings(c *gin.Context) {
 	if err != nil {
 		response.NotFound(c, "Pengaturan belum ada")
 		return
+	}
+	if strings.TrimSpace(settings.GoogleAnalyticsID) == "" {
+		settings.GoogleAnalyticsID = strings.TrimSpace(os.Getenv("GA4_MEASUREMENT_ID"))
 	}
 	response.Success(c, http.StatusOK, "Pengaturan sistem berhasil diambil", settings)
 }
@@ -821,6 +826,17 @@ func (h *AdminHandler) UpdateSettings(c *gin.Context) {
 	settings.JamOperasionalEN = req.JamOperasionalEN
 	if req.HomepageProdiList != "" {
 		settings.HomepageProdiList = req.HomepageProdiList
+	}
+	if req.GoogleAnalyticsID != nil {
+		cleanGA := strings.ToUpper(strings.TrimSpace(*req.GoogleAnalyticsID))
+		if cleanGA != "" {
+			gaPattern := regexp.MustCompile(`^(G|GT|AW|UA)-[A-Z0-9-]+$`)
+			if !gaPattern.MatchString(cleanGA) {
+				response.BadRequest(c, "Format Google Analytics Measurement ID tidak valid", "Gunakan format resmi GA4 seperti G-XXXXXXXXXX (atau kosongkan untuk menonaktifkan)")
+				return
+			}
+		}
+		settings.GoogleAnalyticsID = cleanGA
 	}
 	settings.UpdatedAt = time.Now()
 

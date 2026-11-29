@@ -24,7 +24,9 @@ export const metadata: Metadata = {
   ],
 };
 
+import { Suspense } from "react";
 import { LanguageProvider } from "@/lib/LanguageContext";
+import GoogleAnalytics from "@/components/GoogleAnalytics";
 
 export default function RootLayout({
   children,
@@ -34,6 +36,9 @@ export default function RootLayout({
   return (
     <html lang="id" className={`${jakartaSans.variable} scroll-smooth`}>
       <body className="min-h-screen flex flex-col font-sans bg-[#f8fafc] text-slate-900 antialiased">
+        <Suspense fallback={null}>
+          <GoogleAnalytics />
+        </Suspense>
         <LanguageProvider>{children}</LanguageProvider>
       </body>
     </html>
