@@ -269,10 +269,10 @@ export default function HomePage() {
       {/* 2. Modern Hero / Banner Section */}
       <section
         id="beranda"
-        className="relative w-full min-h-[500px] md:min-h-[560px] lg:min-h-[600px] flex items-center bg-white overflow-hidden border-b border-slate-200/70"
+        className="relative w-full min-h-[480px] md:min-h-[520px] lg:min-h-[540px] xl:min-h-[600px] flex items-center bg-white overflow-hidden border-b border-slate-200/70"
       >
         {/* Right Photo with Soft Feathered Gradient Overlay */}
-        <div className="absolute inset-y-0 right-0 w-full lg:w-[62%] xl:w-[60%] z-0 overflow-hidden">
+        <div className="absolute inset-y-0 right-0 w-full lg:w-[56%] xl:w-[60%] z-0 overflow-hidden">
           <Image
             src="/banner-staici.png"
             alt="Mahasiswa STAI Cendekia Insani Situbondo"
@@ -282,7 +282,7 @@ export default function HomePage() {
             className="object-cover object-[center_15%] lg:object-[left_center]"
           />
           {/* Smooth horizontal gradient from solid white on the left into the photo */}
-          <div className="absolute inset-0 bg-gradient-to-r from-white via-white/85 md:via-white/50 lg:via-white/20 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-white via-white/90 md:via-white/80 lg:via-white/75 xl:via-white/25 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-t from-white via-white/80 to-transparent md:hidden" />
 
           {/* Faint modern architectural line art accents (inspired by IUP banner) */}
@@ -297,7 +297,7 @@ export default function HomePage() {
 
         {/* Content Container on the Left */}
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20 w-full">
-          <div className="max-w-xl lg:max-w-2xl">
+          <div className="max-w-lg lg:max-w-xl xl:max-w-2xl">
             {/* Headline */}
             <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-[48px] font-black text-slate-900 tracking-tight leading-[1.15]">
               {lang === "eng" ? (
@@ -577,7 +577,7 @@ export default function HomePage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {(dynamicJalurList.filter((j) => (j.is_aktif ?? true) && (j.tampil_di_homepage ?? true)).length > 0
               ? dynamicJalurList.filter((j) => (j.is_aktif ?? true) && (j.tampil_di_homepage ?? true))
               : (lang === "eng" ? [
@@ -760,9 +760,9 @@ export default function HomePage() {
                   className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors"
                 >
                   {/* Bagian Kiri: Tanggal + Status Badge + Nama Gelombang */}
-                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 flex-1">
+                  <div className="flex flex-wrap xl:flex-nowrap items-center gap-2.5 sm:gap-3.5 flex-1 min-w-0">
                     {/* Tanggal dengan Icon Kalender Berwarna Emerald Kampus */}
-                    <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-800 whitespace-nowrap sm:min-w-[190px]">
+                    <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-800 whitespace-nowrap sm:min-w-[180px]">
                       <Calendar className="w-4 h-4 text-[#0d3830] flex-shrink-0" />
                       <span>{dateRange}</span>
                     </div>
@@ -775,10 +775,10 @@ export default function HomePage() {
                     </span>
 
                     {/* Pembatas pipa */}
-                    <span className="hidden sm:inline-block text-slate-300 font-light">|</span>
+                    <span className="hidden xl:inline-block text-slate-300 font-light">|</span>
 
                     {/* Nama Pendaftaran */}
-                    <span className="text-xs sm:text-sm font-medium text-slate-800">
+                    <span className="text-xs sm:text-sm font-medium text-slate-800 break-words">
                       {displayName}
                     </span>
                   </div>

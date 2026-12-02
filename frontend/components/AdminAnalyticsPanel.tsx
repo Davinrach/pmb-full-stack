@@ -233,7 +233,7 @@ export default function AdminAnalyticsPanel({
     <div className="space-y-6 animate-fadeIn">
       {/* 1. KONFIGURASI GOOGLE ANALYTICS 4 (GA4) */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 pb-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
@@ -268,8 +268,8 @@ export default function AdminAnalyticsPanel({
           </a>
         </div>
 
-        <form onSubmit={handleSaveGaId} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
-          <div className="lg:col-span-5 space-y-1.5">
+        <form onSubmit={handleSaveGaId} className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-end">
+          <div className="xl:col-span-5 space-y-1.5">
             <label className="block text-xs font-bold text-slate-700">
               Google Analytics Measurement ID (GA4)
             </label>
@@ -282,12 +282,12 @@ export default function AdminAnalyticsPanel({
             />
           </div>
 
-          <div className="lg:col-span-4 text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+          <div className="xl:col-span-4 text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
             <p className="font-bold text-slate-700">Sumber Aktif Saat Ini:</p>
             <p className="mt-0.5 truncate">{effectiveGaInfo.source}</p>
           </div>
 
-          <div className="lg:col-span-3 flex items-center gap-2">
+          <div className="xl:col-span-3 flex items-center gap-2">
             <button
               type="submit"
               disabled={isSavingGa}
@@ -502,9 +502,9 @@ export default function AdminAnalyticsPanel({
       </div>
 
       {/* 4. BREAKDOWN: HALAMAN POPULER + PERANGKAT & REFERENSI */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Top Pages */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h5 className="text-sm font-black text-slate-900">Halaman Paling Sering Dikunjungi</h5>
             <span className="text-[11px] font-bold text-slate-400">{days} Hari Terakhir</span>
@@ -545,7 +545,7 @@ export default function AdminAnalyticsPanel({
         </div>
 
         {/* Devices, Browsers & Referrers */}
-        <div className="lg:col-span-5 space-y-6">
+        <div className="xl:col-span-5 space-y-6">
           {/* Devices */}
           <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
             <h5 className="text-sm font-black text-slate-900">Perangkat Pengunjung</h5>

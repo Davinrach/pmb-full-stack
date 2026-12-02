@@ -33,7 +33,7 @@ export default function Footer() {
   return (
     <footer className="bg-[#08221c] text-slate-300 pt-14 pb-8 border-t border-emerald-950 mt-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-12">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 xl:gap-12">
           {/* Col 1: Identity & Accreditation (lg:col-span-4) */}
           <div className="lg:col-span-4 space-y-4">
             <div className="flex items-center gap-3.5">

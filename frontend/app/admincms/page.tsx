@@ -3069,7 +3069,7 @@ export default function AdminCMSDashboardPage() {
 
       {/* 1. DYNAMIC LEFT SIDEBAR (Responsive Drawer on Mobile, Sticky on Desktop) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-200/80 flex flex-col justify-between flex-shrink-0 h-screen overflow-y-auto transform transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 lg:w-60 xl:w-64 bg-white border-r border-slate-200/80 flex flex-col justify-between flex-shrink-0 h-screen overflow-y-auto transform transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:translate-x-0 ${
           mobileSidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
         }`}
       >
@@ -3248,7 +3248,7 @@ export default function AdminCMSDashboardPage() {
       </aside>
 
       {/* 2. MAIN CONTENT AREA */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-clip">
 
         {/* Top Navbar Header */}
         <header className="bg-white border-b border-slate-200/80 px-4 sm:px-6 py-3 sm:py-3.5 flex items-center justify-between gap-2 sticky top-0 z-20 shadow-xs">
@@ -3286,7 +3286,7 @@ export default function AdminCMSDashboardPage() {
         <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl w-full mx-auto">
 
           {/* Main Title Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             <div>
               <h2 className="text-2xl font-black text-slate-900 tracking-tight font-serif">
                 {activeTab === "export"
@@ -3898,10 +3898,10 @@ export default function AdminCMSDashboardPage() {
                   </div>
 
                   {/* Top Balanced 2-Column Section */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
 
                     {/* KOLOM KIRI (5 COLS): KELOLA MENU GROUP (FORM + LIST GROUP DENGAN EDIT & HAPUS) */}
-                    <div className="lg:col-span-5 flex flex-col gap-4">
+                    <div className="xl:col-span-5 flex flex-col gap-4">
                       {/* Form Tambah Menu Group Baru */}
                       <form onSubmit={handleCreateGroup} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3 shadow-2xs">
                         <h5 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
@@ -4006,7 +4006,7 @@ export default function AdminCMSDashboardPage() {
                     </div>
 
                     {/* KOLOM KANAN (7 COLS): FORM TAMBAH ITEM MENU BARU */}
-                    <div className="lg:col-span-7">
+                    <div className="xl:col-span-7">
                       <form onSubmit={handleCreateMenu} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3 shadow-2xs h-full flex flex-col justify-between">
                         <div>
                           <h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2 mb-3">
@@ -4278,8 +4278,8 @@ export default function AdminCMSDashboardPage() {
 
           {/* SEARCH & FILTER TOOLBAR (for pendaftar) */}
           {activeTab === "pendaftar" && (
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs animate-fadeIn">
-              <div className="relative flex-1">
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 text-xs animate-fadeIn">
+              <div className="relative w-full xl:flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -4789,7 +4789,7 @@ export default function AdminCMSDashboardPage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">Gelombang Pendaftaran</label>
                       <select
@@ -5095,7 +5095,7 @@ export default function AdminCMSDashboardPage() {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                     {gelombangList.map((gel) => {
                       const isAktif = gel.is_aktif;
                       return (
@@ -5296,7 +5296,7 @@ export default function AdminCMSDashboardPage() {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     {persyaratanDocList.map((doc) => (
                       <div
                         key={doc.id}
@@ -5385,7 +5385,7 @@ export default function AdminCMSDashboardPage() {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                     {rekeningList.map((rek) => (
                       <div
                         key={rek.id}
@@ -5651,7 +5651,7 @@ export default function AdminCMSDashboardPage() {
                       <span className="text-xs font-black text-emerald-950 uppercase tracking-wider flex items-center gap-1.5">
                         <span>Teks Tombol Aksi Navigasi Formulir</span>
                       </span>
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
                         {/* Tombol Simpan Draft */}
                         <div className="p-3 bg-white rounded-xl border border-emerald-200/60 space-y-1.5">
                           <span className="text-[11px] font-extrabold text-slate-700 block">Tombol &ldquo;Simpan Draft&rdquo;</span>
@@ -5993,7 +5993,7 @@ export default function AdminCMSDashboardPage() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                   {prodiList.map((prodi) => {
                     let profilCount = 0;
                     if (Array.isArray(prodi.profil_lulusan)) {
@@ -6251,7 +6251,7 @@ export default function AdminCMSDashboardPage() {
                 </div>
 
                 {/* KPI Summary Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
                   <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-amber-900">Berkas Sah (Siap Seleksi)</span>
@@ -6298,8 +6298,8 @@ export default function AdminCMSDashboardPage() {
                 </div>
 
                 {/* Filter Toolbar */}
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs">
-                  <div className="relative flex-1">
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 text-xs">
+                  <div className="relative w-full xl:flex-1">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
@@ -7143,7 +7143,7 @@ export default function AdminCMSDashboardPage() {
                           </div>
 
                           {/* Badges Bilingual: 3 Columns with ID & EN */}
-                          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 pt-1">
+                          <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 pt-1">
                             {/* Badge 1: Jenjang */}
                             <div className="p-3 bg-slate-50/70 rounded-xl border border-slate-200/80 space-y-2">
                               <span className="text-[10px] font-extrabold uppercase text-slate-600 block">Badge 1: Jenjang</span>
