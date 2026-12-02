@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -318,7 +319,7 @@ func (h *AdminHandler) VerifikasiBerkas(c *gin.Context) {
 
 // updatePendaftarOverallStatus evaluates both berkas and payment to determine the applicant's overall StatusPendaftaran
 func updatePendaftarOverallStatus(pendaftar *model.Pendaftar) {
-	// Jangan ubah status pendaftar yang sudah berada di tahap seleksi akhir atau daftar ulang
+	// Jangan ubah status pendaftar yang sudah berada di tahap seleksi akhir
 	if pendaftar.StatusPendaftaran == model.StatusLolosSeleksi ||
 		pendaftar.StatusPendaftaran == model.StatusTidakLolos ||
 		pendaftar.StatusPendaftaran == model.StatusMengikutiUjian ||
@@ -472,8 +473,14 @@ func (h *AdminHandler) UpdateStatusSeleksi(c *gin.Context) {
 	if req.Status == model.StatusBelumLengkap || req.Status == model.StatusDitolak {
 		pendaftar.IsLocked = false
 	}
-	if req.Catatan != "" {
+	if req.Status == model.StatusLolosSeleksi ||
+		req.Status == model.StatusTidakLolos ||
+		req.Status == model.StatusMengikutiUjian ||
+		req.Status == model.StatusBerkasDiverifikasi ||
+		req.Status == model.StatusDaftarUlang {
 		pendaftar.CatatanSeleksi = req.Catatan
+		pendaftar.CatatanRevisi = ""
+	} else if req.Catatan != "" {
 		pendaftar.CatatanRevisi = req.Catatan
 	}
 	if req.NilaiUjian != nil {
@@ -605,6 +612,8 @@ type ProgramStudiRequest struct {
 	ProfilLulusanIntroEN string `json:"profil_lulusan_intro_en"`
 	ProfilLulusan       string `json:"profil_lulusan"`
 	CapaianPembelajaran string `json:"capaian_pembelajaran"`
+	BidangPeminatan     string `json:"bidang_peminatan"`
+	BidangPeminatanEN   string `json:"bidang_peminatan_en"`
 	AlurPendaftaran     string `json:"alur_pendaftaran"`
 	IsAktif             bool   `json:"is_aktif"`
 }
@@ -629,6 +638,8 @@ func (h *AdminHandler) CreateProgramStudi(c *gin.Context) {
 		ProfilLulusanIntroEN: req.ProfilLulusanIntroEN,
 		ProfilLulusan:       req.ProfilLulusan,
 		CapaianPembelajaran: req.CapaianPembelajaran,
+		BidangPeminatan:     req.BidangPeminatan,
+		BidangPeminatanEN:   req.BidangPeminatanEN,
 		AlurPendaftaran:     req.AlurPendaftaran,
 		IsAktif:             req.IsAktif,
 	}
@@ -670,6 +681,8 @@ func (h *AdminHandler) UpdateProgramStudi(c *gin.Context) {
 	prodi.ProfilLulusanIntroEN = req.ProfilLulusanIntroEN
 	prodi.ProfilLulusan = req.ProfilLulusan
 	prodi.CapaianPembelajaran = req.CapaianPembelajaran
+	prodi.BidangPeminatan = req.BidangPeminatan
+	prodi.BidangPeminatanEN = req.BidangPeminatanEN
 	prodi.AlurPendaftaran = req.AlurPendaftaran
 	prodi.IsAktif = req.IsAktif
 
@@ -732,9 +745,10 @@ type SettingsRequest struct {
 	EmailCS                string `json:"email_cs"`
 	AlamatKampus           string `json:"alamat_kampus"`
 	AlamatKampusEN         string `json:"alamat_kampus_en"`
-	JamOperasional         string `json:"jam_operasional"`
-	JamOperasionalEN       string `json:"jam_operasional_en"`
-	HomepageProdiList      string `json:"homepage_prodi_list"`
+	JamOperasional         string  `json:"jam_operasional"`
+	JamOperasionalEN       string  `json:"jam_operasional_en"`
+	HomepageProdiList      string  `json:"homepage_prodi_list"`
+	GoogleAnalyticsID      *string `json:"google_analytics_id"`
 }
 
 func (h *AdminHandler) GetSettings(c *gin.Context) {
@@ -743,6 +757,9 @@ func (h *AdminHandler) GetSettings(c *gin.Context) {
 	if err != nil {
 		response.NotFound(c, "Pengaturan belum ada")
 		return
+	}
+	if strings.TrimSpace(settings.GoogleAnalyticsID) == "" {
+		settings.GoogleAnalyticsID = strings.TrimSpace(os.Getenv("GA4_MEASUREMENT_ID"))
 	}
 	response.Success(c, http.StatusOK, "Pengaturan sistem berhasil diambil", settings)
 }
@@ -809,6 +826,17 @@ func (h *AdminHandler) UpdateSettings(c *gin.Context) {
 	settings.JamOperasionalEN = req.JamOperasionalEN
 	if req.HomepageProdiList != "" {
 		settings.HomepageProdiList = req.HomepageProdiList
+	}
+	if req.GoogleAnalyticsID != nil {
+		cleanGA := strings.ToUpper(strings.TrimSpace(*req.GoogleAnalyticsID))
+		if cleanGA != "" {
+			gaPattern := regexp.MustCompile(`^(G|GT|AW|UA)-[A-Z0-9-]+$`)
+			if !gaPattern.MatchString(cleanGA) {
+				response.BadRequest(c, "Format Google Analytics Measurement ID tidak valid", "Gunakan format resmi GA4 seperti G-XXXXXXXXXX (atau kosongkan untuk menonaktifkan)")
+				return
+			}
+		}
+		settings.GoogleAnalyticsID = cleanGA
 	}
 	settings.UpdatedAt = time.Now()
 
@@ -1098,12 +1126,10 @@ func (h *AdminHandler) ExportPendaftar(c *gin.Context) {
 				statusPendaftaranLabel = "Perlu Perbaikan"
 			case model.StatusMengikutiUjian:
 				statusPendaftaranLabel = "Mengikuti Ujian / Wawancara"
-			case model.StatusLolosSeleksi:
+			case model.StatusLolosSeleksi, model.StatusDaftarUlang:
 				statusPendaftaranLabel = "Lolos Seleksi (Diterima)"
 			case model.StatusTidakLolos:
 				statusPendaftaranLabel = "Tidak Lolos"
-			case model.StatusDaftarUlang:
-				statusPendaftaranLabel = "Daftar Ulang (Mahasiswa Aktif)"
 			case model.StatusKadaluarsa:
 				statusPendaftaranLabel = "Kadaluarsa"
 			}

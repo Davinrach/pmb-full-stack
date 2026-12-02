@@ -88,6 +88,8 @@ type ProgramStudi struct {
 	ProfilLulusanIntroEN string        `gorm:"type:text" json:"profil_lulusan_intro_en"`
 	ProfilLulusan       string         `gorm:"type:longtext" json:"profil_lulusan"`        // JSON string of [{title, desc}]
 	CapaianPembelajaran string         `gorm:"type:longtext" json:"capaian_pembelajaran"` // JSON string of [{title, desc}]
+	BidangPeminatan     string         `gorm:"type:longtext" json:"bidang_peminatan"`      // JSON string of [{nama, desc}]
+	BidangPeminatanEN   string         `gorm:"type:longtext" json:"bidang_peminatan_en"`
 	AlurPendaftaran     string         `gorm:"type:text" json:"alur_pendaftaran"`
 	IsAktif             bool           `gorm:"default:true" json:"is_aktif"`
 	CreatedAt           time.Time      `json:"created_at"`
@@ -262,6 +264,7 @@ type PengaturanSistem struct {
 	JamOperasional         string    `gorm:"type:varchar(150)" json:"jam_operasional"`
 	JamOperasionalEN       string    `gorm:"type:varchar(150)" json:"jam_operasional_en"`
 	HomepageProdiList      string    `gorm:"type:longtext" json:"homepage_prodi_list"`
+	GoogleAnalyticsID      string    `gorm:"type:varchar(64)" json:"google_analytics_id"`
 	UpdatedAt              time.Time `json:"updated_at"`
 }
 
@@ -451,6 +454,21 @@ func (u *User) BeforeSave(tx *gorm.DB) error {
 	return nil
 }
 
+func (u *User) AfterSave(tx *gorm.DB) error {
+	if u.NIK != "" && crypto.IsEncryptedString(u.NIK) {
+		aad := []byte(fmt.Sprintf("users:nik:%s", u.UUID))
+		dec, err := crypto.DecryptString(u.NIK, aad)
+		if err == nil {
+			u.NIK = dec
+		}
+	}
+	return nil
+}
+
+func (u *User) AfterCreate(tx *gorm.DB) error {
+	return u.AfterSave(tx)
+}
+
 func (u *User) AfterFind(tx *gorm.DB) error {
 	if u.NIK != "" && crypto.IsEncryptedString(u.NIK) {
 		aad := []byte(fmt.Sprintf("users:nik:%s", u.UUID))
@@ -511,6 +529,14 @@ func (ot *OrangTua) BeforeSave(tx *gorm.DB) error {
 	return nil
 }
 
+func (ot *OrangTua) AfterSave(tx *gorm.DB) error {
+	return ot.AfterFind(tx)
+}
+
+func (ot *OrangTua) AfterCreate(tx *gorm.DB) error {
+	return ot.AfterFind(tx)
+}
+
 func (ot *OrangTua) AfterFind(tx *gorm.DB) error {
 	if ot.NIKAyah != "" && crypto.IsEncryptedString(ot.NIKAyah) {
 		aad := []byte(fmt.Sprintf("orang_tuas:nik_ayah:%d", ot.PendaftarID))
@@ -537,4 +563,18 @@ func (ot *OrangTua) AfterFind(tx *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+// VisitorLog mencatat kunjungan halaman portal secara anonim (tanpa PII) untuk statistik admin.
+type VisitorLog struct {
+	ID             uint      `gorm:"primaryKey" json:"id"`
+	VisitorID      string    `gorm:"type:varchar(64);index;not null" json:"visitor_id"`
+	Path           string    `gorm:"type:varchar(255);index;not null" json:"path"`
+	PageTitle      string    `gorm:"type:varchar(255)" json:"page_title"`
+	Referrer       string    `gorm:"type:varchar(255)" json:"referrer"`
+	ReferrerDomain string    `gorm:"type:varchar(120);index" json:"referrer_domain"`
+	DeviceType     string    `gorm:"type:varchar(30);index" json:"device_type"`
+	Browser        string    `gorm:"type:varchar(50)" json:"browser"`
+	OS             string    `gorm:"type:varchar(50)" json:"os"`
+	VisitedAt      time.Time `gorm:"index;not null" json:"visited_at"`
 }

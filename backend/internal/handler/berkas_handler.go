@@ -129,6 +129,16 @@ func (h *BerkasHandler) UploadBerkas(c *gin.Context) {
 		existingBerkas.UpdatedAt = time.Now()
 
 		database.DB.Save(&existingBerkas)
+
+		// Periksa apakah masih ada berkas lain yang berstatus invalid
+		var invalidCount int64
+		database.DB.Model(&model.Berkas{}).Where("pendaftar_id = ? AND status_verifikasi = ?", pendaftar.ID, model.StatusBerkasInvalid).Count(&invalidCount)
+		if invalidCount == 0 {
+			if strings.Contains(strings.ToLower(pendaftar.CatatanRevisi), "berkas") || strings.Contains(strings.ToLower(pendaftar.CatatanRevisi), "dokumen") {
+				database.DB.Model(&model.Pendaftar{}).Where("id = ?", pendaftar.ID).Update("catatan_revisi", "")
+			}
+		}
+
 		response.Success(c, http.StatusOK, fmt.Sprintf("Berkas %s berhasil diperbarui", jenisDokumen), existingBerkas)
 		return
 	}

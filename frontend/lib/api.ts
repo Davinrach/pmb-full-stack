@@ -1,4 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1';
 export const API_HOST = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
 
 export interface UserSession {
@@ -11,7 +11,6 @@ export interface UserSession {
   pendaftar_id?: number;
   status_pendaftaran?: string;
   nomor_pendaftaran?: string;
-  foto_profil?: string;
 }
 
 export function getFileUrl(path?: string | null): string {
@@ -22,29 +21,77 @@ export function getFileUrl(path?: string | null): string {
   return `${API_HOST}${cleanPath}`;
 }
 
+export async function fetchBerkasBlobUrl(berkasId: number): Promise<string> {
+  const token = authStorage.getToken();
+  const response = await fetch(`${API_BASE_URL}/berkas/${berkasId}`, {
+    method: 'GET',
+    cache: 'no-store',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (!response.ok) {
+    const errJson = await response.json().catch(() => ({}));
+    throw new Error(errJson?.message || `Gagal membuka berkas (Status: ${response.status})`);
+  }
+
+  const blob = await response.blob();
+  return URL.createObjectURL(blob);
+}
+
+export async function openProtectedBerkas(berkasId: number): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const previewWindow = window.open('', '_blank');
+  try {
+    const blobUrl = await fetchBerkasBlobUrl(berkasId);
+    if (previewWindow && !previewWindow.closed) {
+      previewWindow.location.replace(blobUrl);
+    } else {
+      window.open(blobUrl, '_blank');
+    }
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 5 * 60 * 1000);
+  } catch (err: any) {
+    if (previewWindow && !previewWindow.closed) {
+      previewWindow.close();
+    }
+    alert(err?.message || 'Gagal membuka berkas dokumen.');
+  }
+}
+
 export const authStorage = {
   getToken: (): string | null => {
     if (typeof window === 'undefined') return null;
-    return localStorage.getItem('pmb_auth_token');
+    return localStorage.getItem('pmb_auth_token') || sessionStorage.getItem('pmb_auth_token');
   },
-  setToken: (token: string) => {
+  setToken: (token: string, remember: boolean = false) => {
     if (typeof window !== 'undefined') {
-      localStorage.setItem('pmb_auth_token', token);
+      if (remember) {
+        localStorage.setItem('pmb_auth_token', token);
+        sessionStorage.removeItem('pmb_auth_token');
+      } else {
+        sessionStorage.setItem('pmb_auth_token', token);
+        localStorage.removeItem('pmb_auth_token');
+      }
       window.dispatchEvent(new CustomEvent('auth-changed'));
     }
   },
   getUser: (): UserSession | null => {
     if (typeof window === 'undefined') return null;
-    const data = localStorage.getItem('pmb_user_data');
+    const data = localStorage.getItem('pmb_user_data') || sessionStorage.getItem('pmb_user_data');
     try {
       return data ? JSON.parse(data) : null;
     } catch {
       return null;
     }
   },
-  setUser: (user: UserSession) => {
+  setUser: (user: UserSession, remember: boolean = false) => {
     if (typeof window !== 'undefined') {
-      localStorage.setItem('pmb_user_data', JSON.stringify(user));
+      if (remember) {
+        localStorage.setItem('pmb_user_data', JSON.stringify(user));
+        sessionStorage.removeItem('pmb_user_data');
+      } else {
+        sessionStorage.setItem('pmb_user_data', JSON.stringify(user));
+        localStorage.removeItem('pmb_user_data');
+      }
       window.dispatchEvent(new CustomEvent('auth-changed', { detail: user }));
     }
   },
@@ -52,6 +99,8 @@ export const authStorage = {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('pmb_auth_token');
       localStorage.removeItem('pmb_user_data');
+      sessionStorage.removeItem('pmb_auth_token');
+      sessionStorage.removeItem('pmb_user_data');
       window.dispatchEvent(new CustomEvent('auth-changed', { detail: null }));
     }
   },

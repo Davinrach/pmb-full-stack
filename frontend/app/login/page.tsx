@@ -24,7 +24,7 @@ function LoginContent() {
       <div className="absolute inset-0 z-0 bg-cover bg-center opacity-30 bg-[url('/banner.png')]" />
       
       {/* Centered Modal */}
-      <div className="relative z-10 w-full flex justify-center">
+      <div className="relative z-10 w-full flex justify-center p-4">
         <LoginModal
           isOpen={true}
           onClose={() => router.push("/")}

@@ -7,18 +7,18 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Menu, User as UserIcon, LogOut, LayoutDashboard, UserCheck, Settings } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
 import ProfileModal from "@/components/ProfileModal";
-import { authStorage, UserSession, getFileUrl, api } from "@/lib/api";
+import { authStorage, UserSession, api } from "@/lib/api";
 
 import { useLanguage } from "@/lib/LanguageContext";
 
 interface NavbarProps {
-  activePage?: "beranda" | "pendaftaran" | "program-studi" | "faq";
+  activePage?: "beranda" | "pendaftaran" | "program-studi" | "faq" | "jalur";
 }
 
 export default function Navbar({ activePage = "beranda" }: NavbarProps) {
   const router = useRouter();
   const { lang, setLang, t } = useLanguage();
-  const [currentActive, setCurrentActive] = useState<"beranda" | "pendaftaran" | "program-studi" | "faq">(activePage);
+  const [currentActive, setCurrentActive] = useState<"beranda" | "pendaftaran" | "program-studi" | "faq" | "jalur">(activePage);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -38,6 +38,8 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
 
     if (window.location.hash === "#faq") {
       setCurrentActive("faq");
+    } else if (window.location.hash === "#jalur-pendaftaran") {
+      setCurrentActive("jalur");
     } else if (window.location.hash === "#program-studi") {
       setCurrentActive("program-studi");
     }
@@ -48,11 +50,14 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
         window.requestAnimationFrame(() => {
           const scrollPos = window.scrollY;
           const prodiEl = document.getElementById("program-studi");
+          const jalurEl = document.getElementById("jalur-pendaftaran");
           const faqEl = document.getElementById("faq");
           const offset = 140;
 
           if (faqEl && scrollPos >= faqEl.offsetTop - offset) {
             setCurrentActive("faq");
+          } else if (jalurEl && scrollPos >= jalurEl.offsetTop - offset) {
+            setCurrentActive("jalur");
           } else if (prodiEl && scrollPos >= prodiEl.offsetTop - offset) {
             setCurrentActive("program-studi");
           } else {
@@ -134,7 +139,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
   return (
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-t-2 border-[#0d3830] border-b border-slate-200/80 transition-all shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
           {/* Logo */}
           <Link
             href="/"
@@ -144,7 +149,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }
             }}
-            className="flex items-center py-1 group"
+            className="flex items-center py-1 group min-w-0 flex-shrink-0"
           >
             <div className="flex items-center flex-shrink-0 max-w-[200px] sm:max-w-none transition-transform duration-200 group-hover:scale-[1.02]">
               <Image
@@ -154,13 +159,13 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
                 height={34}
                 priority
                 unoptimized
-                className="h-8 sm:h-[34px] lg:h-9 w-auto object-contain"
+                className="h-7 sm:h-8 lg:h-8 xl:h-9 w-auto max-w-[165px] sm:max-w-[200px] lg:max-w-[175px] xl:max-w-none object-contain"
               />
             </div>
           </Link>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-6 xl:gap-8 text-sm font-semibold text-slate-700">
+          <nav className="hidden lg:flex items-center lg:gap-4 xl:gap-7 text-[13px] xl:text-sm font-semibold text-slate-700 min-w-0">
             <Link
               href="/"
               onClick={(e) => {
@@ -170,11 +175,11 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }
               }}
-              className={
+              className={`whitespace-nowrap ${
                 currentActive === "beranda"
                   ? "text-[#0d3830] hover:text-[#165349] font-bold border-b-2 border-[#0d3830] pb-0.5"
                   : "text-slate-600 hover:text-[#0d3830] transition-colors"
-              }
+              }`}
             >
               {t.navbar.beranda}
             </Link>
@@ -200,7 +205,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
                     }
                   }
                 }}
-                className={`inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                   currentActive === "program-studi"
                     ? "text-[#0d3830] font-bold border-b-2 border-[#0d3830] pb-0.5"
                     : "text-slate-600 hover:text-[#0d3830]"
@@ -232,6 +237,30 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
               </div>
             </div>
 
+            {/* Jalur Pendaftaran */}
+            <Link
+              href="/#jalur-pendaftaran"
+              onClick={(e) => {
+                setCurrentActive("jalur");
+                if (typeof window !== "undefined" && window.location.pathname === "/") {
+                  const el = document.getElementById("jalur-pendaftaran");
+                  if (el) {
+                    e.preventDefault();
+                    const yOffset = -75;
+                    const y = el.getBoundingClientRect().top + window.pageYOffset + yOffset;
+                    window.scrollTo({ top: y, behavior: "smooth" });
+                  }
+                }
+              }}
+              className={`inline-flex items-center cursor-pointer transition-colors whitespace-nowrap ${
+                currentActive === "jalur"
+                  ? "text-[#0d3830] font-bold border-b-2 border-[#0d3830] pb-0.5"
+                  : "text-slate-600 hover:text-[#0d3830]"
+              }`}
+            >
+              {t.navbar.jalur || "Jalur Pendaftaran"}
+            </Link>
+
             {/* FAQ (Ditukar posisinya sebelum Pendaftaran) */}
             <Link
               href="/#faq"
@@ -247,7 +276,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
                   }
                 }
               }}
-              className={`inline-flex items-center cursor-pointer transition-colors ${
+              className={`inline-flex items-center cursor-pointer transition-colors whitespace-nowrap ${
                 currentActive === "faq"
                   ? "text-[#0d3830] font-bold border-b-2 border-[#0d3830] pb-0.5"
                   : "text-slate-600 hover:text-[#0d3830]"
@@ -258,26 +287,26 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
 
             {/* Pendaftaran (Tombol Hijau Resmi) */}
             <Link
-              href="/pendaftaran"
+              href={user ? "/dashboard" : "/login?redirect=/dashboard"}
               onClick={() => setCurrentActive("pendaftaran")}
-              className={`inline-flex items-center px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs ${
+              className={`inline-flex items-center px-3 xl:px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs whitespace-nowrap ${
                 currentActive === "pendaftaran"
                   ? "bg-[#0d3830] text-white ring-2 ring-emerald-600/30 shadow-sm"
                   : "bg-[#0d3830] hover:bg-[#165349] text-white shadow-xs hover:shadow-sm"
               }`}
             >
-              <span>{t.navbar.pendaftaran}</span>
+              <span>{user ? (t.navbar.dashboardPmb || "Dashboard PMB") : t.navbar.pendaftaran}</span>
             </Link>
           </nav>
 
           {/* Right Action Buttons */}
-          <div className="hidden lg:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-2 xl:gap-3 flex-shrink-0">
             {/* Language Switcher */}
-            <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200/80 text-xs font-bold">
+            <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200/80 text-xs font-bold flex-shrink-0">
               <button
                 type="button"
                 onClick={() => setLang("id")}
-                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                className={`px-2 xl:px-2.5 py-1 rounded-md transition-all cursor-pointer ${
                   lang === "id"
                     ? "bg-white text-slate-900 shadow-xs border border-slate-200/90 font-extrabold"
                     : "text-slate-500 hover:text-slate-900"
@@ -288,7 +317,7 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
               <button
                 type="button"
                 onClick={() => setLang("eng")}
-                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                className={`px-2 xl:px-2.5 py-1 rounded-md transition-all cursor-pointer ${
                   lang === "eng"
                     ? "bg-[#0d3830] text-white shadow-xs font-extrabold"
                     : "text-slate-500 hover:text-slate-900"
@@ -304,23 +333,12 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
                 <button
                   type="button"
                   onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                  className="flex items-center gap-2.5 p-1.5 pr-3 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded-full transition shadow-xs cursor-pointer group"
+                  className="flex items-center gap-2 p-1.5 pr-2.5 xl:pr-3 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded-full transition shadow-xs cursor-pointer group"
                 >
                   <div className="w-8 h-8 rounded-full bg-[#0d3830] text-emerald-300 font-extrabold text-xs flex items-center justify-center flex-shrink-0 shadow-inner overflow-hidden border border-emerald-300/30">
-                    {user.foto_profil ? (
-                      <Image
-                        src={getFileUrl(user.foto_profil)}
-                        alt={user.nama_lengkap}
-                        width={32}
-                        height={32}
-                        unoptimized
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      getInitials(user.nama_lengkap)
-                    )}
+                    {getInitials(user.nama_lengkap)}
                   </div>
-                  <span className="text-xs font-bold text-slate-900 truncate max-w-[130px]">
+                  <span className="text-xs font-bold text-slate-900 truncate max-w-[96px] xl:max-w-[130px]">
                     {user.nama_lengkap}
                   </span>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 transition" />
@@ -372,14 +390,14 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
               <>
                 <Link
                   href="/register"
-                  className="px-4 py-2 text-sm font-bold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 shadow-sm transition"
+                  className="px-3 xl:px-4 py-2 text-[13px] xl:text-sm font-bold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 shadow-sm transition whitespace-nowrap"
                 >
                   {t.navbar.daftar}
                 </Link>
                 <button
                   type="button"
                   onClick={() => setLoginModalOpen(true)}
-                  className="px-4 py-2 text-sm font-bold text-white bg-[#0e3831] hover:bg-[#165349] rounded-lg shadow-sm transition cursor-pointer"
+                  className="px-3 xl:px-4 py-2 text-[13px] xl:text-sm font-bold text-white bg-[#0e3831] hover:bg-[#165349] rounded-lg shadow-sm transition cursor-pointer whitespace-nowrap"
                 >
                   {t.navbar.masuk}
                 </button>
@@ -455,6 +473,28 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
               })}
             </div>
 
+            {/* Jalur Pendaftaran */}
+            <Link
+              href="/#jalur-pendaftaran"
+              onClick={() => {
+                setCurrentActive("jalur");
+                setMobileMenuOpen(false);
+                if (typeof window !== "undefined" && window.location.pathname === "/") {
+                  const el = document.getElementById("jalur-pendaftaran");
+                  if (el) {
+                    const yOffset = -110;
+                    const y = el.getBoundingClientRect().top + window.pageYOffset + yOffset;
+                    window.scrollTo({ top: y, behavior: "smooth" });
+                  }
+                }
+              }}
+              className={`block text-sm ${
+                currentActive === "jalur" ? "font-bold text-[#0d3830]" : "font-medium text-slate-700 hover:text-[#0d3830]"
+              }`}
+            >
+              {t.navbar.jalur || "Jalur Pendaftaran"}
+            </Link>
+
             <Link
               href="/#faq"
               onClick={() => {
@@ -478,14 +518,14 @@ export default function Navbar({ activePage = "beranda" }: NavbarProps) {
 
             {/* Mobile Pendaftaran */}
             <Link
-              href="/pendaftaran"
+              href={user ? "/dashboard" : "/login?redirect=/dashboard"}
               onClick={() => {
                 setCurrentActive("pendaftaran");
                 setMobileMenuOpen(false);
               }}
               className="flex items-center justify-between p-2.5 rounded-xl bg-[#0d3830] text-white text-xs font-bold shadow-xs transition-all"
             >
-              <span>{t.navbar.pendaftaran}</span>
+              <span>{user ? (t.navbar.dashboardPmb || "Dashboard PMB") : t.navbar.pendaftaran}</span>
               <ChevronRight className="w-4 h-4 text-emerald-300" />
             </Link>
 

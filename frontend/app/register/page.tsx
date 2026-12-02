@@ -61,7 +61,7 @@ export default function RegisterPage() {
 function RegisterPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectParam = searchParams.get("redirect") || "/pendaftaran";
+  const redirectParam = searchParams.get("redirect") || "/dashboard";
   const { lang, t } = useLanguage();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);

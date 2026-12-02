@@ -14,11 +14,13 @@ import (
 type Config struct {
 	AppPort             string
 	AppEnv              string
+	DatabaseURL         string
 	DBUser              string
 	DBPassword          string
 	DBHost              string
 	DBPort              string
 	DBName              string
+	DBParams            string
 	JWTSecret           string
 	UploadDir           string
 	SMTPHost            string
@@ -48,11 +50,13 @@ func LoadConfig() *Config {
 	cfg := &Config{
 		AppPort:             getEnv("PORT", "8080"),
 		AppEnv:              getEnv("APP_ENV", "development"),
+		DatabaseURL:         getEnv("DATABASE_URL", ""),
 		DBUser:              getEnv("DB_USER", "root"),
 		DBPassword:          getEnv("DB_PASSWORD", ""),
 		DBHost:              getEnv("DB_HOST", "127.0.0.1"),
 		DBPort:              getEnv("DB_PORT", "3306"),
 		DBName:              getEnv("DB_NAME", "pmb_staici_db"),
+		DBParams:            getEnv("DB_PARAMS", ""),
 		JWTSecret:           getEnv("JWT_SECRET", "staici-secret-pmb-token-key-2026"),
 		UploadDir:           getEnv("UPLOAD_DIR", "./uploads"),
 		SMTPHost:            getEnv("SMTP_HOST", ""),

@@ -75,6 +75,7 @@ func main() {
 	publicHandler := handler.NewPublicHandler()
 	cmsHandler := handler.NewCMSHandler()
 	translationHandler := handler.NewTranslationHandler()
+	analyticsHandler := handler.NewAnalyticsHandler()
 
 	// 7. Route Groups
 	api := r.Group("/api/v1")
@@ -91,6 +92,8 @@ func main() {
 		api.GET("/hotline", cmsHandler.ListPublicHotline)
 		api.GET("/persyaratan", cmsHandler.ListPublicPersyaratan)
 		api.GET("/public/translations", translationHandler.GetPublicTranslations)
+		api.GET("/public/verifikasi", publicHandler.VerifyDokumen)
+		api.POST("/public/analytics/track", analyticsHandler.TrackVisit)
 
 		api.GET("/program-studi", func(c *gin.Context) {
 			var results []model.ProgramStudi
@@ -127,8 +130,6 @@ func main() {
 		{
 			authRequired.GET("/auth/me", authHandler.GetMe)
 			authRequired.PUT("/auth/profile", authHandler.UpdateProfile)
-			authRequired.POST("/auth/profile/photo", authHandler.UploadProfilePhoto)
-			authRequired.DELETE("/auth/profile/photo", authHandler.DeleteProfilePhoto)
 			authRequired.POST("/auth/change-password", authHandler.ChangePassword)
 
 			// Protected Document Streaming (PRD 7.1)
@@ -179,6 +180,7 @@ func main() {
 				adminGroup.DELETE("/program-studi/:id", adminHandler.DeleteProgramStudi)
 
 				// Audit Logs & Settings
+				adminGroup.GET("/analytics/summary", analyticsHandler.GetAnalyticsSummary)
 				adminGroup.GET("/logs", adminHandler.GetLogs)
 				adminGroup.GET("/settings", adminHandler.GetSettings)
 				adminGroup.PUT("/settings", adminHandler.UpdateSettings)

@@ -94,8 +94,8 @@ export default function LoginModal({
       });
 
       if (res.data && res.data.token) {
-        authStorage.setToken(res.data.token);
-        authStorage.setUser(res.data.user);
+        authStorage.setToken(res.data.token, rememberMe);
+        authStorage.setUser(res.data.user, rememberMe);
 
         // Simpan / perbarui identitas jika opsi "Ingat saya" aktif
         if (typeof window !== "undefined") {
@@ -150,8 +150,8 @@ export default function LoginModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-fadeIn overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden relative border border-slate-100 animate-scaleUp my-8">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-fadeIn overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden relative border border-slate-100 animate-scaleUp my-auto">
         
         {/* Top Accent Gradient Line */}
         <div className="h-1.5 w-full bg-gradient-to-r from-[#0d3830] via-[#165349] to-[#0d3830]" />

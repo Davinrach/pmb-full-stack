@@ -37,7 +37,7 @@ test.describe('Black Box Testing - Kelompok 5: Cetak Kartu & Ketahanan Sistem', 
 
     // Verifikasi sistem menolak pencetakan kartu dan tombol dinonaktifkan
     await expect(page.getByText(/Kartu Ujian PMB Belum Diterbitkan/i).first()).toBeVisible();
-    const disabledBtn = page.getByRole('button', { name: /Kartu Ujian Belum Diterbitkan/i });
+    const disabledBtn = page.getByRole('button', { name: /Kartu Ujian Belum Terbit|Kartu Ujian Belum Diterbitkan/i });
     await expect(disabledBtn).toBeVisible();
     await expect(disabledBtn).toBeDisabled();
 
@@ -49,19 +49,7 @@ test.describe('Black Box Testing - Kelompok 5: Cetak Kartu & Ketahanan Sistem', 
   // TC_BB_021: Mencetak kartu peserta ujian setelah persyaratan dan verifikasi terpenuhi
   // ==========================================
   test('TC_BB_021: Pratinjau layout kartu peserta ujian pendaftar terverifikasi', async ({ page, request }) => {
-    // 0. Pastikan akun pendaftar berada pada status terverifikasi / lolos_seleksi
-    const adminUser = process.env.TEST_ADMIN_USERNAME || 'admin';
-    const adminPass = process.env.TEST_ADMIN_PASSWORD || 'adminpmb123';
-    const adminLoginRes = await request.post(`${API_BASE_URL}/api/v1/auth/login`, {
-      data: { identifier: adminUser, password: adminPass },
-    });
-    const adminToken = (await adminLoginRes.json()).data?.token;
-    await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/11/status-seleksi`, {
-      headers: { Authorization: `Bearer ${adminToken}` },
-      data: { status: 'lolos_seleksi', catatan: 'Lolos seleksi berkas & administrasi' },
-    });
-
-    // 1. Login akun pendaftar yang sudah lolos seleksi / terverifikasi
+    // 1. Login akun pendaftar untuk mendapatkan token & ID pendaftar aktif
     const verifiedUser = process.env.TEST_STUDENT_EMAIL || 'fauzi.ridwan@example.com';
     const verifiedPass = process.env.TEST_STUDENT_PASSWORD || 'pendaftar123';
 
@@ -73,20 +61,38 @@ test.describe('Black Box Testing - Kelompok 5: Cetak Kartu & Ketahanan Sistem', 
     const token = loginData.data?.token;
     const user = loginData.data?.user;
 
-    // 2. Akses halaman cetak kartu
+    const myRes = await request.get(`${API_BASE_URL}/api/v1/pendaftar/my`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const myData = await myRes.json();
+    const pendaftarId = myData.data?.id || 11;
+
+    // 2. Pastikan akun pendaftar berada pada status terverifikasi / lolos_seleksi
+    const adminUser = process.env.TEST_ADMIN_USERNAME || 'admin';
+    const adminPass = process.env.TEST_ADMIN_PASSWORD || 'adminpmb123';
+    const adminLoginRes = await request.post(`${API_BASE_URL}/api/v1/auth/login`, {
+      data: { identifier: adminUser, password: adminPass },
+    });
+    const adminToken = (await adminLoginRes.json()).data?.token;
+    await request.put(`${API_BASE_URL}/api/v1/admin/pendaftar/${pendaftarId}/status-seleksi`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+      data: { status: 'lolos_seleksi', catatan: 'Lolos seleksi berkas & administrasi' },
+    });
+
+    // 3. Akses halaman cetak kartu peserta (?type=kartu agar tetap membuka tampilan kartu ujian meski sudah lolos)
     await page.goto(`${BASE_URL}/login`);
     await page.evaluate(({ token, user }) => {
       localStorage.setItem('pmb_auth_token', token);
       localStorage.setItem('pmb_user', JSON.stringify(user));
     }, { token, user });
 
-    await page.goto(`${BASE_URL}/dashboard/cetak`);
+    await page.goto(`${BASE_URL}/dashboard/cetak?type=kartu`);
     await page.waitForLoadState('networkidle');
 
     // Verifikasi Kop & Judul Dokumen Resmi
     await expect(page.getByRole('heading', { name: /STAI Cendekia Insani Situbondo/i })).toBeVisible();
-    await expect(page.getByText(/KARTU TANDA BUKTI PENDAFTARAN PMB/i)).toBeVisible();
-    await expect(page.getByText(/Ahmad Fauzi Ridwan/i)).toBeVisible();
+    await expect(page.getByText(/KARTU TANDA BUKTI PENDAFTARAN & PESERTA PMB/i)).toBeVisible();
+    await expect(page.getByText(new RegExp(user?.nama_lengkap || 'Ahmad Fauzi Ridwan', 'i')).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /Cetak \/ Simpan PDF/i })).toBeVisible();
 
     await page.screenshot({ path: '../docs/evidence/evidence-TC_BB_021-print-layout.png', fullPage: true });

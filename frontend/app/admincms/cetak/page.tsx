@@ -119,9 +119,8 @@ function CetakPdfContent() {
       case "berkas_diverifikasi":
         return "Berkas Sah";
       case "lolos_seleksi":
-        return "Lolos Seleksi";
       case "daftar_ulang":
-        return "Mahasiswa Aktif";
+        return "Lolos Seleksi";
       case "mengikuti_ujian":
         return "Tahap Wawancara";
       case "menunggu_verifikasi":
@@ -184,31 +183,39 @@ function CetakPdfContent() {
 
       {/* Printable Sheet (A4 Landscape Format) */}
       <div className="max-w-6xl w-full bg-white rounded-2xl print:rounded-none border border-slate-300 print:border-none p-6 sm:p-10 shadow-lg print:shadow-none space-y-6">
-        {/* Kop Surat Resmi */}
-        <div className="flex items-center gap-5 border-b-2 border-slate-900 pb-4">
-          <div className="relative w-20 h-20 flex-shrink-0">
-            <Image
-              src="/logo-staici.png"
-              alt="Logo STAICI"
-              fill
-              className="object-contain"
-              priority
-            />
+        {/* Kop Surat Resmi (Dummy Institusi STAICI) */}
+        <div className="pb-2">
+          <div className="flex items-center gap-6 pb-3">
+            <div className="relative w-24 h-24 flex-shrink-0">
+              <Image
+                src="/logo-staici.png"
+                alt="Logo STAICI"
+                fill
+                className="object-contain"
+                priority
+              />
+            </div>
+            <div className="text-center flex-1 space-y-0.5">
+              <span className="text-xs uppercase font-extrabold tracking-widest text-slate-700 block font-serif">
+                YAYASAN CENDEKIA INSANI PANARUKAN SITUBONDO
+              </span>
+              <h1 className="text-lg sm:text-2xl font-black uppercase tracking-tight text-slate-900 font-serif">
+                SEKOLAH TINGGI AGAMA ISLAM CENDEKIA INSANI
+              </h1>
+              <p className="text-[11px] text-slate-600 leading-tight">
+                Kampus: Jl. Raya No. 25 Paowan Panarukan Situbondo 68351 • Telp/WA: +62 852-3343-2221
+              </p>
+              <p className="text-[10px] text-slate-600 leading-tight">
+                Website: https://staicisitubondo.ac.id • Email: pmb@staicisitubondo.ac.id
+              </p>
+              <p className="text-xs font-black text-slate-900 tracking-wide pt-1 uppercase">
+                PANITIA PENERIMAAN MAHASISWA BARU (PMB) TAHUN AKADEMIK 2026/2027
+              </p>
+            </div>
           </div>
-          <div className="text-center flex-1 space-y-0.5">
-            <span className="text-xs uppercase font-bold tracking-widest text-slate-600 block">
-              Yayasan Cendekia Insani Panarukan Situbondo
-            </span>
-            <h1 className="text-lg sm:text-xl font-extrabold uppercase tracking-tight text-slate-900 font-serif">
-              STAI Cendekia Insani Situbondo
-            </h1>
-            <p className="text-[11px] text-slate-600 leading-tight">
-              Jalan Raya no. 25 Paowan Panarukan Situbondo 68351 • Telp/WA: +62 852-3343-2221
-            </p>
-            <p className="text-[11px] font-bold text-slate-800">
-              PANITIA PENERIMAAN MAHASISWA BARU (PMB) TA 2026/2027
-            </p>
-          </div>
+          {/* Garis Ganda Kop Surat Resmi (Double Line) */}
+          <div className="border-b-[3px] border-slate-900 w-full mb-[2px]" />
+          <div className="border-b border-slate-900 w-full" />
         </div>
 
         {/* Title */}

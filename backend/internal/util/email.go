@@ -31,8 +31,9 @@ func GenerateOTP() string {
 
 // SendVerificationOTPEmail sends a beautifully branded OTP verification email
 func SendVerificationOTPEmail(cfg *config.Config, toEmail, recipientName, otpCode string) error {
+	cleanPass := strings.ReplaceAll(cfg.SMTPPass, " ", "")
 	// If SMTP is not configured or still uses placeholder password, run in simulation mode
-	if strings.TrimSpace(cfg.SMTPHost) == "" || strings.TrimSpace(cfg.SMTPUser) == "" || cfg.SMTPPass == "app_password_disini" || strings.TrimSpace(cfg.SMTPPass) == "" {
+	if strings.TrimSpace(cfg.SMTPHost) == "" || strings.TrimSpace(cfg.SMTPUser) == "" || cleanPass == "app_password_disini" || strings.TrimSpace(cleanPass) == "" {
 		log.Printf("==================================================================")
 		log.Printf("[EMAIL SIMULATION] SMTP belum dikonfigurasi akun riil. Mode Dev Aktif.")
 		log.Printf("[EMAIL SIMULATION] Penerima: %s (%s)", toEmail, recipientName)
@@ -225,7 +226,7 @@ func SendPasswordResetEmail(cfg *config.Config, toEmail, recipientName, resetLin
 	return sendHTMLEmail(cfg, toEmail, subject, htmlBody)
 }
 
-// sendHTMLEmail is internal helper to deliver email via SMTP
+// sendHTMLEmail is internal helper to deliver email via SMTP with fallback support
 func sendHTMLEmail(cfg *config.Config, toEmail, subject, htmlBody string) error {
 	fromName := cfg.SMTPFromName
 	if fromName == "" {
@@ -249,20 +250,19 @@ func sendHTMLEmail(cfg *config.Config, toEmail, subject, htmlBody string) error 
 	}
 	message += "\r\n" + htmlBody
 
+	cleanPass := strings.ReplaceAll(cfg.SMTPPass, " ", "")
 	portInt, _ := strconv.Atoi(cfg.SMTPPort)
 	if portInt == 0 {
 		portInt = 587
 	}
-	addr := fmt.Sprintf("%s:%d", cfg.SMTPHost, portInt)
 
-	auth := smtp.PlainAuth("", cfg.SMTPUser, cfg.SMTPPass, cfg.SMTPHost)
+	auth := smtp.PlainAuth("", cfg.SMTPUser, cleanPass, cfg.SMTPHost)
 
-	// Direct SSL on port 465
-	if portInt == 465 {
-		tlsConfig := &tls.Config{
-			ServerName: cfg.SMTPHost,
-		}
-		conn, err := tls.Dial("tcp", addr, tlsConfig)
+	// Helper to send via TLS (Port 465)
+	sendViaTLS := func(targetPort int) error {
+		tAddr := fmt.Sprintf("%s:%d", cfg.SMTPHost, targetPort)
+		tlsConfig := &tls.Config{ServerName: cfg.SMTPHost}
+		conn, err := tls.Dial("tcp", tAddr, tlsConfig)
 		if err != nil {
 			return fmt.Errorf("gagal terhubung ke SMTP TLS: %w", err)
 		}
@@ -287,54 +287,74 @@ func sendHTMLEmail(cfg *config.Config, toEmail, subject, htmlBody string) error 
 		if err != nil {
 			return fmt.Errorf("SMTP DATA command gagal: %w", err)
 		}
-		_, err = w.Write([]byte(message))
-		if err != nil {
+		if _, err = w.Write([]byte(message)); err != nil {
 			return fmt.Errorf("gagal menulis email: %w", err)
 		}
-		err = w.Close()
-		if err != nil {
+		if err = w.Close(); err != nil {
 			return fmt.Errorf("gagal menutup data email: %w", err)
 		}
 		return nil
 	}
 
-	// Standard STARTTLS (Port 587 or 25)
-	host, _, _ := net.SplitHostPort(addr)
-	client, err := smtp.Dial(addr)
-	if err != nil {
-		return fmt.Errorf("gagal terhubung ke server SMTP: %w", err)
-	}
-	defer client.Quit()
+	// Helper to send via STARTTLS (Port 587 / 25)
+	sendViaSTARTTLS := func(targetPort int) error {
+		tAddr := fmt.Sprintf("%s:%d", cfg.SMTPHost, targetPort)
+		host, _, _ := net.SplitHostPort(tAddr)
+		client, err := smtp.Dial(tAddr)
+		if err != nil {
+			return fmt.Errorf("gagal terhubung ke server SMTP: %w", err)
+		}
+		defer client.Quit()
 
-	if ok, _ := client.Extension("STARTTLS"); ok {
-		config := &tls.Config{ServerName: host}
-		if err = client.StartTLS(config); err != nil {
-			return fmt.Errorf("gagal STARTTLS: %w", err)
+		if ok, _ := client.Extension("STARTTLS"); ok {
+			tlsConf := &tls.Config{ServerName: host}
+			if err = client.StartTLS(tlsConf); err != nil {
+				return fmt.Errorf("gagal STARTTLS: %w", err)
+			}
+		}
+
+		if err = client.Auth(auth); err != nil {
+			return fmt.Errorf("autentikasi SMTP gagal: %w", err)
+		}
+		if err = client.Mail(fromEmail); err != nil {
+			return fmt.Errorf("SMTP MAIL error: %w", err)
+		}
+		if err = client.Rcpt(toEmail); err != nil {
+			return fmt.Errorf("SMTP RCPT error: %w", err)
+		}
+		w, err := client.Data()
+		if err != nil {
+			return fmt.Errorf("SMTP DATA error: %w", err)
+		}
+		if _, err = w.Write([]byte(message)); err != nil {
+			return fmt.Errorf("gagal menulis data email: %w", err)
+		}
+		if err = w.Close(); err != nil {
+			return fmt.Errorf("gagal menyelesaikan pengiriman email: %w", err)
+		}
+		return nil
+	}
+
+	var err error
+	if portInt == 465 {
+		err = sendViaTLS(465)
+		if err != nil {
+			log.Printf("⚠️ [SMTP] Port 465 gagal (%v), mencoba fallback ke port 587 STARTTLS...", err)
+			err = sendViaSTARTTLS(587)
+		}
+	} else {
+		err = sendViaSTARTTLS(portInt)
+		if err != nil {
+			log.Printf("⚠️ [SMTP] Port %d gagal (%v), mencoba fallback ke port 465 TLS...", portInt, err)
+			err = sendViaTLS(465)
 		}
 	}
 
-	if err = client.Auth(auth); err != nil {
-		return fmt.Errorf("autentikasi SMTP gagal: %w", err)
-	}
-	if err = client.Mail(fromEmail); err != nil {
-		return fmt.Errorf("SMTP MAIL error: %w", err)
-	}
-	if err = client.Rcpt(toEmail); err != nil {
-		return fmt.Errorf("SMTP RCPT error: %w", err)
-	}
-	w, err := client.Data()
 	if err != nil {
-		return fmt.Errorf("SMTP DATA error: %w", err)
-	}
-	_, err = w.Write([]byte(message))
-	if err != nil {
-		return fmt.Errorf("gagal menulis data email: %w", err)
-	}
-	err = w.Close()
-	if err != nil {
-		return fmt.Errorf("gagal menyelesaikan pengiriman email: %w", err)
+		log.Printf("❌ [SMTP ERROR] Gagal mengirimkan email ke %s: %v", toEmail, err)
+		return err
 	}
 
-	log.Printf("✓ Email berhasil dikirimkan ke %s", toEmail)
+	log.Printf("✓ [SMTP SUCCESS] Email berhasil dikirimkan ke %s", toEmail)
 	return nil
 }
