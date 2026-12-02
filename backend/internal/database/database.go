@@ -602,6 +602,7 @@ func seedRBACDefault(db *gorm.DB) {
 	db.Model(&model.RoleModel{}).Count(&roleCount)
 	db.Model(&model.Menu{}).Count(&menuCount)
 	if roleCount > 0 && menuCount > 0 {
+		ensureAnalyticsMenuSeeded(db)
 		return
 	}
 
@@ -755,6 +756,45 @@ func seedRBACDefault(db *gorm.DB) {
 			}
 		}
 	}
+}
+
+// ensureAnalyticsMenuSeeded menambahkan menu Analitik & Pengunjung secara inkremental
+// pada database yang sudah memiliki data RBAC sebelumnya tanpa menimpa kustomisasi admin.
+func ensureAnalyticsMenuSeeded(db *gorm.DB) {
+	var existingCount int64
+	db.Unscoped().Model(&model.Menu{}).Where("`key` = ?", "analytics").Count(&existingCount)
+	if existingCount > 0 {
+		return
+	}
+
+	var groupAlat model.MenuGroup
+	if err := db.Where("nama = ?", "Alat & Integrasi").First(&groupAlat).Error; err != nil {
+		if err := db.Order("urutan asc, id asc").First(&groupAlat).Error; err != nil {
+			return
+		}
+	}
+
+	analyticsMenu := model.Menu{
+		MenuGroupID: groupAlat.ID,
+		Nama:        "Analitik & Pengunjung",
+		Key:         "analytics",
+		Icon:        "BarChart3",
+		URL:         "analytics",
+		Urutan:      4,
+		IsAktif:     true,
+	}
+	if err := db.Create(&analyticsMenu).Error; err != nil {
+		return
+	}
+
+	for _, roleKode := range []string{"super_admin", "admin_pmb"} {
+		var countRM int64
+		db.Model(&model.RoleMenu{}).Where("role_kode = ? AND menu_id = ?", roleKode, analyticsMenu.ID).Count(&countRM)
+		if countRM == 0 {
+			db.Create(&model.RoleMenu{RoleKode: roleKode, MenuID: analyticsMenu.ID, AllowView: true})
+		}
+	}
+	log.Println("✓ Menu RBAC 'Analitik & Pengunjung' berhasil ditambahkan ke grup Alat & Integrasi.")
 }
 
 func seedBasicPendaftar(db *gorm.DB, uploadDir string) {
